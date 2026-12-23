@@ -1,0 +1,3 @@
+data: {"choices":[{"delta":{"content":"Adjuster Triage Summary ([CLM_01]): Open bodily-injury and collision reserve for insured [PER_01] following 2026-11-02 rear-impact loss at [ADDR_01].\nNext Actions: Request cervical discharge packet referencing [MED_01]; send coverage confirmation to [EMAIL_01] (backup [PHN_01]); hold med-pay disbursement to [BANK_01] pending invoice match."},"finish_reason":"stop","index":0}],"id":"sample-P-04","object":"chat.completion.chunk","usage":null}
+
+data: [DONE]

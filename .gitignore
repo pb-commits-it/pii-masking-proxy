@@ -1,4 +1,5 @@
 .env
+host-guard.local.toml
 .venv/
 .toolchain/
 node_modules/

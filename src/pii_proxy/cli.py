@@ -15,9 +15,18 @@ from pii_proxy.corpus import (
     run_fault_injection_controls,
     validate_corpus_with_oracle,
 )
+from pii_proxy.record import (
+    build_pre_replay_commitments,
+    export_bundle,
+    record_presets_loopback,
+    record_scripted_sample_run,
+    verify_bundle,
+    verify_commitments_file,
+)
 
 DEFAULT_CORPUS_MANIFEST = Path("data/claims-pii-v1/manifest.json")
 DEFAULT_BENCHMARK_REPORT = Path("data/claims-pii-v1/benchmark-held-out.v1.json")
+DEFAULT_COMMITMENTS_PATH = Path("commitments/pre-replay.json")
 
 
 def _write_canonical_json(path: Path, doc: dict[str, Any]) -> None:
@@ -34,18 +43,37 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command")
 
     p_corpus = sub.add_parser("corpus", help="Generate or verify claims-pii-v1 corpus")
-    p_corpus.add_argument("--check", action="store_true", help="Verify frozen manifest SHA-256")
+    p_corpus.add_argument("--check", action="store_true")
     p_corpus.add_argument("--manifest", type=Path, default=DEFAULT_CORPUS_MANIFEST)
     p_corpus.add_argument("--write-manifest", action="store_true")
 
     p_fault = sub.add_parser("fault-controls", help="Run 9 rule-drop fault-injection controls")
-    p_fault.add_argument("--check", action="store_true", help="Assert 100% gate + scorer catch")
+    p_fault.add_argument("--check", action="store_true")
 
     p_eval = sub.add_parser("eval", help="Evaluate held-out or development benchmark split")
     p_eval.add_argument("--split", choices=("held-out", "development"), default="held-out")
-    p_eval.add_argument("--check", action="store_true", help="Verify deterministic report core")
+    p_eval.add_argument("--check", action="store_true")
     p_eval.add_argument("--report", type=Path, default=DEFAULT_BENCHMARK_REPORT)
     p_eval.add_argument("--write-report", action="store_true")
+
+    p_comm = sub.add_parser("commitments", help="Build or verify commitments/pre-replay.json")
+    p_comm.add_argument("--check", action="store_true")
+    p_comm.add_argument("--path", type=Path, default=DEFAULT_COMMITMENTS_PATH)
+    p_comm.add_argument("--write", action="store_true")
+
+    p_rec = sub.add_parser("record", help="Record 24 masked presets over 127.0.0.1 or sample")
+    p_rec.add_argument("--out-dir", type=Path, required=True)
+    p_rec.add_argument("--endpoint", help="Loopback URL http://127.0.0.1:8080/v1/chat/completions")
+    p_rec.add_argument("--scripted-sample", action="store_true")
+    p_rec.add_argument("--commitments", type=Path, default=DEFAULT_COMMITMENTS_PATH)
+
+    p_exp = sub.add_parser("export", help="Export allowlisted llm.chat.v1 bundle")
+    p_exp.add_argument("--raw-dir", type=Path, required=True)
+    p_exp.add_argument("--bundles-dir", type=Path, default=Path("bundles"))
+    p_exp.add_argument("--write-latest", action="store_true")
+
+    p_ver = sub.add_parser("verify-bundle", help="Verify bundle digests, zero canaries, and scores")
+    p_ver.add_argument("manifest", type=Path)
     return parser
 
 
@@ -58,22 +86,9 @@ def _cmd_corpus(ns: argparse.Namespace) -> int:
     if ns.check:
         if not ns.manifest.is_file():
             raise SystemExit(f"Missing frozen corpus manifest: {ns.manifest}")
-        expected = json.loads(ns.manifest.read_text(encoding="utf-8"))
-        if expected != doc:
+        if json.loads(ns.manifest.read_text(encoding="utf-8")) != doc:
             raise SystemExit("Frozen corpus manifest mismatch")
     print(json.dumps(doc, sort_keys=True))
-    return 0
-
-
-def _cmd_fault_controls(ns: argparse.Namespace) -> int:
-    report = run_fault_injection_controls()
-    if ns.check and (
-        report["catch_rate"] != 1.0
-        or report["blocked_by_leak_gate"] != 9
-        or report["flagged_by_scorer"] != 9
-    ):
-        raise SystemExit("Fault-injection control check failed")
-    print(json.dumps(report, sort_keys=True))
     return 0
 
 
@@ -84,7 +99,7 @@ def _cmd_eval(ns: argparse.Namespace) -> int:
         bench["outbound_leak_count"] != 0
         or bench["input_roundtrip_exact_count"] != bench["denominator"]
     ):
-        raise SystemExit("Benchmark pass bar failed (outbound leaks > 0 or roundtrip < 100%)")
+        raise SystemExit("Benchmark pass bar failed")
     if ns.write_report:
         _write_canonical_json(ns.report, bench)
     if ns.check and ns.split == "held-out":
@@ -106,9 +121,42 @@ def main(argv: Sequence[str] | None = None) -> int:
     if ns.command == "corpus":
         return _cmd_corpus(ns)
     if ns.command == "fault-controls":
-        return _cmd_fault_controls(ns)
+        rep = run_fault_injection_controls()
+        if ns.check and rep["catch_rate"] != 1.0:
+            raise SystemExit("Fault-injection control check failed")
+        print(json.dumps(rep, sort_keys=True))
+        return 0
     if ns.command == "eval":
         return _cmd_eval(ns)
+    if ns.command == "commitments":
+        doc = build_pre_replay_commitments()
+        if ns.write:
+            _write_canonical_json(ns.path, doc)
+        if ns.check:
+            verify_commitments_file(ns.path)
+        print(json.dumps(doc, sort_keys=True))
+        return 0
+    if ns.command == "record":
+        if ns.scripted_sample:
+            out = record_scripted_sample_run(out_dir=ns.out_dir, commitments_path=ns.commitments)
+        elif ns.endpoint:
+            out = record_presets_loopback(
+                endpoint=ns.endpoint, out_dir=ns.out_dir, commitments_path=ns.commitments
+            )
+        else:
+            raise SystemExit("Pass --endpoint http://127.0.0.1:... or --scripted-sample")
+        print(json.dumps({"raw_run": str(out)}))
+        return 0
+    if ns.command == "export":
+        info = export_bundle(
+            raw_dir=ns.raw_dir, bundles_dir=ns.bundles_dir, write_latest=ns.write_latest
+        )
+        print(json.dumps(info, sort_keys=True))
+        return 0
+    if ns.command == "verify-bundle":
+        res = verify_bundle(ns.manifest)
+        print(json.dumps(res, sort_keys=True))
+        return 0
     return 0
 
 

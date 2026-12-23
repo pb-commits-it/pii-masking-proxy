@@ -1,0 +1,3 @@
+data: {"choices":[{"delta":{"content":"Adjuster Triage ([CLM_01]): Open claim reserve for [PER_01] at [ADDR_01]. Confirm records under [MED_01], notify [EMAIL_01] / [PHN_01], and hold ACH to [BANK_01] pending W-9 check on [SSN_01]."},"finish_reason":"stop","index":0}],"id":"sample-P-21","object":"chat.completion.chunk","usage":null}
+
+data: [DONE]

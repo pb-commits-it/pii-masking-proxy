@@ -1,0 +1,3 @@
+data: {"choices":[{"delta":{"content":"Intake Review ([CLM_01]): Claimant [PER_01] included literal placeholder strings ([\\SSN_01], [\\PER_02]) in free-text remarks; route standard acknowledgment to [EMAIL_01]."},"finish_reason":"stop","index":0}],"id":"sample-P-19","object":"chat.completion.chunk","usage":null}
+
+data: [DONE]

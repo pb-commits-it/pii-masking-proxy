@@ -1,0 +1,3 @@
+data: {"choices":[{"delta":{"content":"Water-Loss Triage ([CLM_01]): Assign field Desk Adjuster for sudden pipe burst at [ADDR_01] reported by insured [PER_01].\nDisbursement Check: Verify W-9 tax match against vaulted [SSN_01] before releasing mitigation advance to [BANK_01]; confirm inspection window via [PHN_01]."},"finish_reason":"stop","index":0}],"id":"sample-P-11","object":"chat.completion.chunk","usage":null}
+
+data: [DONE]
