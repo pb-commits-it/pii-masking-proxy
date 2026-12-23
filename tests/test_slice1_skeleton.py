@@ -1,11 +1,9 @@
-"""Repository skeleton, vendored field-kit pins, workflow policy, containment, and ADR tests."""
+"""Repository skeleton, vendored field-kit pins, local verification, containment, and ADR tests."""
 
 from __future__ import annotations
 
 import hashlib
 import json
-import subprocess
-import sys
 from pathlib import Path
 
 from pii_proxy import __version__
@@ -19,23 +17,13 @@ def test_cli_version_and_empty_invocation() -> None:
     assert main([]) == 0
 
 
-def test_workflow_policy_and_binaries_manifest() -> None:
-    res = subprocess.run(
-        [sys.executable, str(ROOT / "scripts/check_workflows.py"), str(ROOT)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert res.returncode == 0, res.stdout + res.stderr
-    assert res.stdout.strip() == "PASS"
-
-    ci_doc = json.loads((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
-    assert ci_doc["permissions"] == {"contents": "read"}
-    assert "clean-clone" in ci_doc["jobs"]
-    assert ci_doc["jobs"]["python-tests"]["strategy"]["matrix"]["python"] == [
-        "3.12.12",
-        "3.13.11",
-    ]
+def test_local_verification_scripts_and_binaries_manifest() -> None:
+    assert not (ROOT / ".github/workflows").exists()
+    verify_sh = (ROOT / "scripts/verify.sh").read_text(encoding="utf-8")
+    security_sh = (ROOT / "scripts/security.sh").read_text(encoding="utf-8")
+    assert "pytest" in verify_sh and "npm run check" in verify_sh
+    assert "gitleaks" in security_sh and "pip-audit" in security_sh
+    assert "npm audit --omit=dev --audit-level=high" in security_sh
 
     binaries = json.loads((ROOT / ".field/binaries.json").read_text(encoding="utf-8"))
     assert binaries["schema"] == "field.binaries.v1"

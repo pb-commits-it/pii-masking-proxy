@@ -3,6 +3,9 @@ set -eu
 export PATH="$PATH:$HOME/.local/bin"
 cd "$(dirname -- "$0")/.."
 root="$(pwd)"
+if [ ! -x "$root/.venv/bin/python" ] || [ ! -d "$root/node_modules" ]; then
+  ./scripts/setup.sh fullstack
+fi
 if [ -d "$root/.toolchain/python" ]; then
   export UV_PYTHON_INSTALL_DIR="$root/.toolchain/python"
 fi
@@ -26,7 +29,6 @@ uv lock --check
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked mypy
-python3 scripts/check_workflows.py
 uv run --locked field-kit fault-audit src >/dev/null
 uv run --locked field-kit readme-lint README.md >/dev/null
 uv run --locked pytest

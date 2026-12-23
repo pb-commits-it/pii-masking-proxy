@@ -1,4 +1,4 @@
-"""Walkthrough sandbox (--check), embedded WOFF2 glyph coverage, and ci.yml tests."""
+"""Walkthrough sandbox (--check), embedded WOFF2 glyph coverage, and local UI verifier tests."""
 
 from __future__ import annotations
 
@@ -65,8 +65,7 @@ def test_embedded_svg_woff2_fonts_and_glyph_coverage() -> None:
     assert not missing, f"SVG characters missing from bundled WOFF2 cmaps: {sorted(missing)}"
 
 
-def test_ui_verifier_script_and_ci_unconditional_ui_verify() -> None:
+def test_ui_verifier_script_and_package_entrypoint() -> None:
     assert (ROOT / "web/tools/verify-ui.mjs").is_file()
-    ci = json.loads((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
-    ui_steps = ci["jobs"]["ui-verify"]["steps"]
-    assert any("npm run verify:ui" in s.get("run", "") for s in ui_steps)
+    pkg = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+    assert "verify-ui.mjs" in pkg["scripts"]["verify:ui"]

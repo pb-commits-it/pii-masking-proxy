@@ -847,9 +847,7 @@ async def test_sqlite_anti_laundering_vault_integrity_corrupt_db_and_nul_path(
     html = (ROOT / "web/overview.html").read_text(encoding="utf-8")
     css_pages = (ROOT / "web/src/styles/workbench-pages.css").read_text(encoding="utf-8")
     css_base = (ROOT / "web/src/styles/workbench-base.css").read_text(encoding="utf-8")
-    ci_doc = json.loads((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
-    assert "security" in ci_doc["jobs"]
-    sec_runs = "\n".join(s.get("run", "") for s in ci_doc["jobs"]["security"]["steps"])
+    sec_runs = (ROOT / "scripts/security.sh").read_text(encoding="utf-8")
     assert "gitleaks" in sec_runs and "pip-audit" in sec_runs and "npm audit" in sec_runs
     assert 'content="light dark"' in html
     assert "prefers-color-scheme: dark" in (css_base + css_pages)

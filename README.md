@@ -31,6 +31,16 @@ export UV_PYTHON_INSTALL_DIR="$PWD/.toolchain/python"
 
 `scripts/setup.sh` installs the pinned Python runtime under `.toolchain/` and project dependencies without modifying your Git identity, signing settings, or `core.hooksPath` (repository maintainers opt in explicitly via `./scripts/maintainer-setup.sh`, and optional local recording host guards live in gitignored `host-guard.local.toml` — see `host-guard.example.toml`).
 
+## Verification
+
+```sh
+./scripts/verify.sh && ./scripts/security.sh
+```
+
+- `./scripts/verify.sh` provisions the pinned Python + Node toolchain if needed, runs `uv lock --check`, `ruff` lint/format, `mypy`, `field-kit fault-audit` + `readme-lint`, `pytest`, deterministic corpus/fault-control/held-out/OOD/commitment/bundle digest checks, `npm run check` (`eslint`, `tsc`, `vitest`, Vite + SSR prerender build), `./scripts/walkthrough.sh --check`, and `uv build --no-sources`.
+- `./scripts/security.sh` installs SHA-256-pinned `gitleaks`, runs `gitleaks git` and `gitleaks dir`, runs `pip-audit` against locked project and font requirements, and runs `npm audit --omit=dev --audit-level=high`.
+- Browser UI + accessibility + Lighthouse verification: `npm run verify:ui` (after `npm run build`).
+
 ## Results
 
 Because scoring regex rules solely against a template generator or clean notes by the same author overstates general accuracy, `scripts/verify.sh` runs **four separate CPU evaluations** (`0` GPU required; exact artifact SHA-256 digests in [`docs/reproducibility.md`](docs/reproducibility.md)):
