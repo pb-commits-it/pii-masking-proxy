@@ -195,7 +195,7 @@
           }
         },
         {
-          "run": "scripts/setup.sh fullstack\nnpm run test\nnpm run build\nif [ -f web/tools/verify-ui.mjs ]; then npm run verify:ui; fi"
+          "run": "scripts/setup.sh fullstack\nnpm run test\nnpm run build\nnpm run verify:ui"
         }
       ]
     },

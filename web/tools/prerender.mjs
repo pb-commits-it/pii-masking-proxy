@@ -47,7 +47,9 @@ async function run() {
 
   const assetsDir = resolve(distDir, 'assets');
   const assetFonts = existsSync(assetsDir)
-    ? readdirSync(assetsDir).filter((f) => f.endsWith('.woff2')).sort()
+    ? readdirSync(assetsDir)
+        .filter((f) => f.endsWith('.woff2') && !f.includes('italic'))
+        .sort()
     : [];
   const preloadTags = assetFonts
     .map(

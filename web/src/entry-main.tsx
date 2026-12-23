@@ -1,4 +1,4 @@
-import { render } from 'preact';
+import { hydrate, render } from 'preact';
 import { loadWorkbench } from './load-workbench.ts';
 import { AuditLogApp } from './pages/AuditLogApp.tsx';
 import { InspectorApp } from './pages/InspectorApp.tsx';
@@ -25,14 +25,20 @@ async function bootstrap(): Promise<void> {
     live: loaded.live,
     integrityError: loaded.integrityError,
   };
+  const canHydrate =
+    (page === 'overview' || page === 'method') &&
+    Boolean(root.firstElementChild) &&
+    loaded.live.connected &&
+    !loaded.integrityError;
+  const mount = canHydrate ? hydrate : render;
   if (page === 'inspector') {
-    render(<InspectorApp {...props} />, root);
+    mount(<InspectorApp {...props} />, root);
   } else if (page === 'audit-log') {
-    render(<AuditLogApp {...props} />, root);
+    mount(<AuditLogApp {...props} />, root);
   } else if (page === 'method') {
-    render(<MethodView {...props} />, root);
+    mount(<MethodView {...props} />, root);
   } else {
-    render(<OverviewApp {...props} />, root);
+    mount(<OverviewApp {...props} />, root);
   }
 }
 

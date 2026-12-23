@@ -139,6 +139,7 @@ export interface WorkbenchDataset {
 
 export interface LiveSandboxState {
   connected: boolean;
+  probing?: boolean;
   sessionPresent: boolean;
   generation: number;
   auditEntryCount: number;

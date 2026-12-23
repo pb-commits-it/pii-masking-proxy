@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 from collections.abc import Callable
@@ -449,17 +450,31 @@ def create_app(
 
         @app.get(f"{ROUTE_PREFIX}", include_in_schema=False)
         @app.get(f"{ROUTE_PREFIX}/", include_in_schema=False)
-        async def route_index() -> Response:
+        async def route_index(req: Request) -> Response:
             hit = resolve_safe_web_file(web_dir, "overview.html")
             if hit is None:
                 return _json_no_store({"error": "not_found"}, status_code=404)
+            if "gzip" in req.headers.get("accept-encoding", ""):
+                return Response(
+                    content=gzip.compress(hit[0], compresslevel=6),
+                    media_type=hit[1],
+                    headers={"Content-Encoding": "gzip"},
+                )
             return Response(content=hit[0], media_type=hit[1])
 
         @app.get(f"{ROUTE_PREFIX}/{{asset_path:path}}", include_in_schema=False)
-        async def route_asset(asset_path: str) -> Response:
+        async def route_asset(asset_path: str, req: Request) -> Response:
             hit = resolve_safe_web_file(web_dir, asset_path)
             if hit is None:
                 return _json_no_store({"error": "not_found"}, status_code=404)
+            if not asset_path.endswith(".woff2") and "gzip" in req.headers.get(
+                "accept-encoding", ""
+            ):
+                return Response(
+                    content=gzip.compress(hit[0], compresslevel=6),
+                    media_type=hit[1],
+                    headers={"Content-Encoding": "gzip"},
+                )
             return Response(content=hit[0], media_type=hit[1])
 
     return app

@@ -127,6 +127,7 @@ export function renderNode(node: unknown): string {
 
 const STATIC_LIVE_STATE: LiveSandboxState = {
   connected: false,
+  probing: true,
   sessionPresent: false,
   generation: 1,
   auditEntryCount: 0,
@@ -161,7 +162,8 @@ export function injectPrerenderedMarkup(
   markup: string,
   pins: WorkbenchPins,
 ): string {
-  const metaTags = [
+    const metaTags = [
+    '<link rel="icon" type="image/svg+xml" href="./favicon.svg" />',
     `<meta name="pii-workbench-dataset-sha256" content="${escapeHtml(pins.datasetSha256)}" />`,
     `<meta name="pii-latest-bundle-sha256" content="${escapeHtml(pins.latestSha256)}" />`,
   ].join('\n    ');

@@ -8,6 +8,10 @@ rmSync(pubDir, { recursive: true, force: true });
 mkdirSync(resolve(pubDir, 'data'), { recursive: true });
 
 cpSync(resolve(rootDir, 'bundles'), resolve(pubDir, 'bundles'), { recursive: true });
+cpSync(
+  resolve(rootDir, 'web/vendor/field-kit-design/svg/field-favicon.svg'),
+  resolve(pubDir, 'favicon.svg'),
+);
 
 const corpusManifest = JSON.parse(
   readFileSync(resolve(rootDir, 'data/claims-pii-v1/manifest.json'), 'utf8'),

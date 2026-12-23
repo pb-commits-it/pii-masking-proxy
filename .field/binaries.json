@@ -3,8 +3,8 @@
   "files": [
     {
       "path": "web/fonts/newsreader-italic-var.woff2",
-      "sha256": "9eb256bef7a58bcefe83460ae679de2791bdde32cd0473684fc4805e56a99098",
-      "bytes": 130948,
+      "sha256": "1e93978dff55e0d7a027106ce14474240b9bebb16cc7b70f10c52b7b78dddaf3",
+      "bytes": 37052,
       "kind": "font",
       "license": "OFL-1.1",
       "license_path": "web/fonts/licenses/newsreader-OFL.txt",
@@ -13,8 +13,8 @@
     },
     {
       "path": "web/fonts/newsreader-var.woff2",
-      "sha256": "2c8490f8e64dfc9e62f1d7eccd8a2673ce4cd003abd46a819c26865e297c645d",
-      "bytes": 116348,
+      "sha256": "823709c573b99b32296c2b85bd9786e51f440dafc0e4a591e3203031195ad48b",
+      "bytes": 33428,
       "kind": "font",
       "license": "OFL-1.1",
       "license_path": "web/fonts/licenses/newsreader-OFL.txt",

@@ -20,6 +20,7 @@ if [ ! -d node_modules ]; then
   npm ci --ignore-scripts --no-audit --no-fund
 fi
 npm run check
+./scripts/walkthrough.sh --check >/dev/null
 rm -rf dist web/public .build
 uv build --no-sources
 rm -rf dist

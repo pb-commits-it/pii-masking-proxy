@@ -114,7 +114,7 @@ export function WorkbenchShell(props: {
           </div>
         ) : null}
 
-        {showOfflineBanner ? (
+        {showOfflineBanner && !live.probing ? (
           <div className="wrap" style={{ paddingTop: '16px' }}>
             <div className="degraded-banner is-visible" id="offline-fallback-banner" role="status">
               <strong>{offlineBannerText}:</strong> Live API socket or session authority is
