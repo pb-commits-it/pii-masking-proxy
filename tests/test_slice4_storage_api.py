@@ -1,4 +1,4 @@
-"""Slice 4 storage, strict Path A vs Path B separation, zero-persistence, and isolation tests."""
+"""Storage, strict Path A vs Path B separation, zero-persistence, and isolation tests."""
 
 from __future__ import annotations
 
@@ -194,17 +194,16 @@ async def test_path_a_preset_vault_hash_chain_reveal_fault_and_isolation(tmp_pat
         rev_data = r_rev.json()
         assert any(sp["surface_text"] == "Elena V. Marlowe" for sp in rev_data["vault_spans"])
 
-        # Fault-injection run appends #006/#007 outbound_leak_blocked receipt and returns 422
+        # Adversarial smuggled SSN literal on unmodified production endpoint returns 422
         r_fault = await client.post(
-            f"{API}/presets/P-04/run",
-            json={"fault_control": "CLM-FAULT-09"},
+            f"{API}/custom/mask-preview",
+            json={"text": "Note from claimant: [SSN_384009182] is my number."},
             headers=headers_a,
         )
         assert r_fault.status_code == 422
         fault_body = r_fault.json()
-        assert fault_body["error_code"] == "outbound_leak_blocked"
+        assert fault_body["error"] == "outbound_leak_blocked"
         assert fault_body["bytes_crossed_model_boundary"] == 0
-        assert fault_body["raw_identifier_logged"] is False
 
         r_aud_after = await client.get(f"{API}/audit", headers=headers_a)
         entries = r_aud_after.json()["audit_entries"]

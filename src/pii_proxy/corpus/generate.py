@@ -27,7 +27,6 @@ from pii_proxy.corpus.types import (
     STRATA_SPEC,
     CorpusDocument,
     GeneratedCorpus,
-    GoldSpan,
     RenderBuilder,
 )
 
@@ -189,32 +188,10 @@ def _jsonl_sha256(docs: tuple[CorpusDocument, ...]) -> str:
     return h.hexdigest()
 
 
-def generate_corpus(*, tamper_first_span_for_test: bool = False) -> GeneratedCorpus:
+def generate_corpus() -> GeneratedCorpus:
     dev = _generate_split("development")
     held_out = _generate_split("held-out")
     presets = build_presets()
-
-    if tamper_first_span_for_test:
-        first = held_out[0]
-        bad_span = GoldSpan(
-            entity_class=first.gold_spans[0].entity_class,
-            start_byte=first.gold_spans[0].start_byte + 1,
-            end_byte=first.gold_spans[0].end_byte,
-            surface_utf8=first.gold_spans[0].surface_utf8,
-            pool_key=first.gold_spans[0].pool_key,
-        )
-        tampered_doc = CorpusDocument(
-            doc_id=first.doc_id,
-            split=first.split,
-            stratum=first.stratum,
-            stratum_label=first.stratum_label,
-            title=first.title,
-            template_family=first.template_family,
-            raw_bytes=first.raw_bytes,
-            raw_sha256=first.raw_sha256,
-            gold_spans=(bad_span, *first.gold_spans[1:]),
-        )
-        held_out = (tampered_doc, *held_out[1:])
 
     dev_sha = _jsonl_sha256(dev)
     ho_sha = _jsonl_sha256(held_out)

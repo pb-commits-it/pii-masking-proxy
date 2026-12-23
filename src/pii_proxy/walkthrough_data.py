@@ -12,8 +12,11 @@ from pii_proxy.bundle_runtime import load_bundle_index
 from pii_proxy.corpus import STRATA_SPEC
 from pii_proxy.engine import (
     LeakGateBlocked,
+    assemble_masked_result,
+    detect_candidates,
     leak_gate,
     mask_bytes,
+    resolve_overlaps,
     restore_outbound_with_count,
 )
 from pii_proxy.storage import GENESIS_HASH, compute_audit_entry_hash
@@ -161,8 +164,8 @@ def build_presets_walkthrough(bundles_dir: Path = Path("bundles")) -> dict[str, 
         slot["offsets"].append(f"{sp.start_byte}..{sp.end_byte}")
         slot["spans_count"] += 1
 
-    fault_raw = p04_doc.raw_bytes.replace(b"384-00-9182", b"384-\n00-9182")
-    fault_masked = mask_bytes(fault_raw, disabled_classes=frozenset({"SSN"}))
+    kept_p04 = [c for c in detect_candidates(p04_doc.raw_bytes) if c.entity_class != "SSN"]
+    fault_masked = assemble_masked_result(p04_doc.raw_bytes, resolve_overlaps(kept_p04))
     fault_err: LeakGateBlocked | None = None
     try:
         leak_gate(fault_masked.masked_bytes, fault_masked.vault)
@@ -191,7 +194,7 @@ def build_presets_walkthrough(bundles_dir: Path = Path("bundles")) -> dict[str, 
             "proxy_gate",
             {"vault_canaries": len(p04_masked.vault), "leaks": 0},
             p04_masked.masked_sha256,
-            "0 vault canaries, 0 >=4-digit substrings, 0 residual hits in masked payload",
+            "0 vault canaries, 0 >=4-digit substrings, 0 lexical-sweep hits in masked payload",
         ),
         (
             1,

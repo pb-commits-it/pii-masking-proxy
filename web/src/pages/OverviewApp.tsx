@@ -7,6 +7,18 @@ function pct(val: number, digits = 1): string {
   return `${(val * 100).toFixed(digits)}%`;
 }
 
+const CLASS_OOD_NOTES: Record<string, string> = {
+  PER: 'Cued / titled / ALL-CAPS masked; uncued prose leaks; Title-Case role nouns can over-mask',
+  SSN: '3-2-4 dashed/spaced/dotted/en-dash & cued 9-digit; spoken words leak; "tin" homonym can 422',
+  CLM: 'Weatherglass WGM-CLM / POL grammars; external carrier formats leak; POL-FORM decoys masked',
+  DOB: 'ISO, slash/dash & written MDY (through 2026+); spelled words & dotted dates leak',
+  PHN: 'US NANP + adjacent-cued 10-digit; uncued non-US or slash-separated phones leak',
+  EMAIL: 'RFC-5322 + Unicode local-part; "at … dot" blocked when cued; "(at)"/"[at]" leaks',
+  ADDR: 'US street + USPS state/ZIP + cued street; non-US & uncued ZIP-less addresses leak',
+  BANK: 'Cued ABA [3,7,1] mod-10 + account cues; verb "routing"/"account" homonyms can 422',
+  MED: 'MRN / MR# / Med Rec + clinician-cued NPI Luhn; "provider"/"physician" homonyms can 422',
+};
+
 export function OverviewBody(props: {
   dataset: WorkbenchDataset | null;
   domainFilter: 'all' | 'identity' | 'policy' | 'clinical';
@@ -14,66 +26,93 @@ export function OverviewBody(props: {
 }) {
   const { dataset, domainFilter, onFilterChange } = props;
   const bench = dataset?.benchmark;
+  const ood = dataset?.ood_eval?.ood;
+  const cleanNeg = dataset?.ood_eval?.clean_negatives;
   const classes = dataset?.entity_classes ?? [];
   const visibleClasses =
-    domainFilter === 'all'
-      ? classes
-      : classes.filter((c) => c.domain === domainFilter);
+    domainFilter === 'all' ? classes : classes.filter((c) => c.domain === domainFilter);
 
-  const leakCount = bench ? `${bench.outbound_leak_count} / ${bench.denominator}` : '0 / 400';
+  const leakDocs = bench ? `${bench.outbound_leak_count} / ${bench.denominator}` : '0 / 400';
   const leakUpper = bench ? pct(bench.outbound_leak_rate.ci95_wilson[1], 2) : '0.95%';
   const pPoint = bench ? pct(bench.micro.precision.point, 1) : '99.5%';
   const rPoint = bench ? pct(bench.micro.recall.point, 1) : '100.0%';
-  const pCi = bench
-    ? `${pct(bench.micro.precision.ci95_cluster_bootstrap[0], 1)}–${pct(bench.micro.precision.ci95_cluster_bootstrap[1], 1)}`
-    : '99.2%–99.7%';
+  const rRule3 = bench?.recall_in_distribution_rule_of_three_95_lower
+    ? pct(bench.recall_in_distribution_rule_of_three_95_lower.span_level, 2)
+    : '99.93%';
+  const oodTotal = ood ? String(ood.items_total) : '62';
+  const cleanTotal = cleanNeg ? String(cleanNeg.items_total) : '40';
+  const homProbes = cleanNeg?.untuned_homonym_probes;
+  const homTotal = homProbes ? String(homProbes.items_total) : '30';
+  const invTrialsTotal = cleanNeg?.synthetic_invoice_stress?.total_trials ?? 2000;
+  const invBlockedTotal = cleanNeg
+    ? cleanNeg.synthetic_invoice_stress.invoice_9digit_false_blocks +
+      cleanNeg.synthetic_invoice_stress.invoice_10digit_false_blocks
+    : 0;
+  const oodRecall = ood
+    ? `${ood.targets_masked} / ${ood.targets_total} (${pct(ood.target_recall.point, 1)})`
+    : '61 / 87 (70.1%)';
+  const oodLeaks = ood
+    ? `${ood.leaked_items} / ${ood.items_total} (${pct(ood.boundary_leak_rate.point, 1)})`
+    : '14 / 62 (22.6%)';
+  const oodGateSummary = ood
+    ? `${ood.gate_caught_among_unmasked} / ${ood.unmasked_items}`
+    : '9 / 23';
+  const smuggledSummary = ood?.by_category?.smuggled_token_literal
+    ? `${ood.by_category.smuggled_token_literal.gate_blocked} / ${ood.by_category.smuggled_token_literal.items}`
+    : '6 / 6';
+  const cleanFalseBlocks = cleanNeg
+    ? `${cleanNeg.false_blocked_items} / ${cleanNeg.items_total} (${pct(cleanNeg.false_block_rate.point, 1)}, CI 0–${pct(cleanNeg.false_block_rate.ci95_wilson[1], 1)})`
+    : '0 / 40 (0.0%, CI 0–8.8%)';
+  const homSummary = homProbes
+    ? `${homProbes.false_blocked_items}/${homProbes.items_total} (${pct(homProbes.false_block_rate.point, 1)}) 422 · ${homProbes.overmasked_items}/${homProbes.items_total} masked`
+    : '6/30 (20.0%) 422 · 16/30 masked';
   const rtCount = bench
     ? `${bench.input_roundtrip_exact_count} / ${bench.denominator} (${pct(bench.input_roundtrip_rate.point, 1)})`
     : '400 / 400 (100.0%)';
-  const latStr = bench
-    ? `p50 ${bench.latency_ms.p50.toFixed(2)} ms · p95 ${bench.latency_ms.p95.toFixed(2)} ms`
-    : 'p50 < 4 ms';
-  const latP99 = bench ? `${bench.latency_ms.p99.toFixed(2)} ms` : '< 6 ms';
 
   return (
     <>
       <section className="wrap hero-split" aria-labelledby="ov-h1">
         <div className="hero-copy">
-          <p className="eyebrow">Engagement B · Weatherglass Mutual · Claims Intake</p>
+          <p className="eyebrow">Weatherglass Mutual · Claims Intake</p>
           <h1 id="ov-h1" className="h-hero">
-            Mask claim identifiers before the model boundary; restore them <em>to the byte</em>.
+            Mask structured claim identifiers before the model; restore them <em>to the byte</em>.
           </h1>
           <p className="lead">
-            A deterministic linear-time (<span className="mono">google-re2</span>) proxy that
-            replaces nine classes of insurance PII, PHI, and ACH identifiers with numbered typed
-            placeholders, blocks outbound leaks fail-closed, replays verified{' '}
+            A proxy pairing linear-time (<span className="mono">google-re2</span>) primary
+            recognizers with an independent linear-time (<span className="mono">google-re2</span>)
+            lexical leak gate to replace nine classes of US
+            insurance PII, PHI, and ACH identifiers with numbered typed placeholders, replay{' '}
             <span className="mono" data-fact="recording.profile">
               llm.chat.v1
             </span>{' '}
-            adjuster drafts for <span data-fact="corpus.presets">24</span> synthetic presets, and
-            restores exact UTF-8 byte spans inside the sandbox.
+            drafts for <span data-fact="corpus.presets">24</span> synthetic presets, and restore
+            exact UTF-8 byte spans inside the sandbox.
           </p>
-          <div className="pass-bar-box" role="note" aria-label="Primary benchmark pass bar">
+          <div className="pass-bar-box" role="note" aria-label="In-distribution vs OOD summary">
             <span className="pass-bar-k">
-              Held-out corpus leak pass bar (
-              <span data-fact="corpus.held_out_claims">400</span> held-out claims)
+              Measured boundary honesty (<span data-fact="corpus.held_out_claims">400</span>{' '}
+              in-distribution claims + <span data-fact="ood.items_total">{oodTotal}</span>{' '}
+              hand-written OOD probes)
             </span>
-            <p className="pass-bar-v" data-fact="corpus.pass_bar">
-              Zero raw identifiers cross the model boundary
+            <p className="pass-bar-v">
+              0 / 400 in-distribution leaks · {oodLeaks} out-of-distribution prose leaks
             </p>
             <p className="muted">
-              Measured held-out result:{' '}
-              <strong data-fact="bench.leak_count">{leakCount} outbound leaks</strong>,{' '}
-              <span className="mono">9 / 9 (100%)</span> fault-injection controls blocked with{' '}
-              <span className="mono">HTTP 422 · outbound_leak_blocked</span>.
+              In-distribution regression (<span className="mono">claims-pii-v1</span>, generator &amp;
+              rules by one author):{' '}
+              <strong data-fact="bench.leak_count">{leakDocs} leaked documents</strong>. Hand-written
+              OOD FNOL snippets: <strong data-fact="ood.target_recall">{oodRecall}</strong> target
+              recall; uncued lowercase names, spoken dates, and non-US addresses still leak (see
+              Method &amp; README Limits).
             </p>
           </div>
           <div className="btn-row">
             <a className="btn btn-primary" href="./inspector.html">
               Open 4-pane masking inspector
             </a>
-            <a className="btn" href="./audit-log.html">
-              Inspect hash-chained audit log
+            <a className="btn" href="./method.html">
+              Read OOD results &amp; limits
             </a>
           </div>
         </div>
@@ -91,80 +130,84 @@ export function OverviewBody(props: {
         <div className="sec-head">
           <div>
             <p className="eyebrow">
-              Held-out synthetic benchmark (<span data-fact="corpus.total_claims">500</span> total:{' '}
-              <span data-fact="corpus.dev_claims">100</span> dev · 400 held-out)
+              Evaluation suites (<span data-fact="corpus.total_claims">500</span> synthetic:{' '}
+              <span data-fact="corpus.dev_claims">100</span> dev · 400 held-out + {oodTotal} OOD +{' '}
+              {cleanTotal} in-sample clean + {homTotal} homonym traps)
             </p>
             <h2 id="ov-metrics-h" className="h-sec">
-              Primary safety, fidelity, and latency gates
+              In-distribution regression, hand-written OOD recall &amp; clean-text false blocks
             </h2>
           </div>
           <p className="muted">
-            95% Wilson intervals bounded within{' '}
-            <span className="mono" data-fact="corpus.wilson">
-              ±4.8 points
-            </span>{' '}
-            at <span className="mono">n = 400</span>.
+            95% Wilson intervals (<span className="mono" data-fact="corpus.wilson">±4.8 points</span>{' '}
+            max half-width at <span className="mono">n = 400</span>).
           </p>
         </div>
 
         <div className="metric-grid">
           <article className="metric-card metric-primary">
-            <p className="metric-k">1 · Safety Gate (Pass Bar: 0)</p>
-            <h3 className="metric-title">Outbound PII Leak Rate</h3>
-            <p className="kpi-value mono">{leakCount} (0.0%)</p>
+            <p className="metric-k">1 · In-Distribution Regression (n = 400)</p>
+            <h3 className="metric-title">Template Corpus Leaks</h3>
+            <p className="kpi-value mono">{leakDocs} docs (0.0%)</p>
             <p className="muted">
-              Raw synthetic identifiers or &ge;4-digit sensitive substrings reaching the model
-              boundary across 400 held-out claims.
+              Synthetic <span className="mono">claims-pii-v1</span> held-out split where generator
+              templates and RE2 rules share one specification.
             </p>
             <div className="metric-meta">
-              <span>Denominator: 400 held-out claims</span>
-              <span>95% Wilson upper: {leakUpper}</span>
+              <span>Micro P / R: <span data-fact="bench.micro_pr">P {pPoint} · R {rPoint}</span></span>
+              <span>95% Wilson upper: {leakUpper} (rule-of-3 R &ge; {rRule3})</span>
+            </div>
+          </article>
+
+          <article className="metric-card metric-primary">
+            <p className="metric-k">2 · Hand-Written Synthetic OOD (n = {oodTotal})</p>
+            <h3 className="metric-title">Non-Targeted Format Recall &amp; Leaks</h3>
+            <p className="kpi-value mono">{oodRecall}</p>
+            <p className="muted">
+              Hand-written synthetic FNOL, clinic, SMS, Unicode/OCR, international, and spelled-out
+              formats outside <span className="mono">claims-pii-v1</span>.
+            </p>
+            <div className="metric-meta">
+              <span>Boundary leaks: <span data-fact="ood.leaked_items">{oodLeaks}</span></span>
+              <span>Gate caught unmasked: {oodGateSummary} (smuggled: {smuggledSummary})</span>
             </div>
           </article>
 
           <article className="metric-card">
-            <p className="metric-k">2 · Span Detection</p>
-            <h3 className="metric-title">Entity Precision &amp; Recall</h3>
-            <p className="kpi-value mono" data-fact="bench.micro_pr">
-              P {pPoint} · R {rPoint}
+            <p className="metric-k">
+              3 · Clean Notes ({cleanTotal} in-sample + {homTotal} homonym)
+            </p>
+            <h3 className="metric-title">In-Sample vs Homonym False Blocks</h3>
+            <p className="kpi-value mono" data-fact="clean.false_blocks">
+              {cleanFalseBlocks}
             </p>
             <p className="muted">
-              Exact UTF-8 byte-span and entity-class precision and recall across OCR-noisy,
-              multi-party, and overlapping claims.
+              Author-written in-sample clean notes ({cleanTotal}) vs cue-homonym &amp;
+              Title-Case clean traps ({homTotal}, e.g. &ldquo;Tin roof&rdquo;, &ldquo;Claimant Services&rdquo;).
             </p>
             <div className="metric-meta">
-              <span>Precision 95% cluster CI: {pCi}</span>
-              <span>Recall 95% cluster CI: 100.0%–100.0%</span>
+              <span>
+                In-sample stress: {invBlockedTotal} / {invTrialsTotal.toLocaleString('en-US')}{' '}
+                blocked
+              </span>
+              <span>Homonym traps: {homSummary}</span>
             </div>
           </article>
 
           <article className="metric-card">
-            <p className="metric-k">3 · Bijective Round-Trip</p>
+            <p className="metric-k">4 · Bijective Round-Trip</p>
             <h3 className="metric-title">Exact Byte Restoration</h3>
             <p className="kpi-value mono" data-fact="bench.roundtrip">
               {rtCount}
             </p>
             <p className="muted">
-              <span className="mono">SHA-256(restore(mask(x))) == SHA-256(x)</span> on raw inputs
-              plus 100% valid placeholder resolution on outbound notes.
+              <span className="mono">restore(mask(x)) == x</span> across 400 held-out claims and{' '}
+              {oodTotal} OOD snippets; unknown tokens fail closed (<span className="mono">422</span>
+              ).
             </p>
             <div className="metric-meta">
-              <span>Literal [SSN_01] esc: [\SSN_01]</span>
-              <span>Unknown token: fails closed (422)</span>
-            </div>
-          </article>
-
-          <article className="metric-card">
-            <p className="metric-k">4 · Shared-Host Budget</p>
-            <h3 className="metric-title">CPU Mask + Restore Latency</h3>
-            <p className="kpi-value mono">{latStr}</p>
-            <p className="muted">
-              Single-worker <span className="mono">google-re2</span> + leak gate + rules restoration
-              on CPU; visitor custom path capped at <span className="mono">&le; 2,048 B</span> RAM.
-            </p>
-            <div className="metric-meta">
-              <span>p99 CPU latency: {latP99}</span>
-              <span>Fault controls caught: 9 / 9 (100%)</span>
+              <span>Literal [SSN_01] -&gt; [\SSN_01]</span>
+              <span>Smuggled [SSN_384009182] -&gt; 422</span>
             </div>
           </article>
         </div>
@@ -175,11 +218,12 @@ export function OverviewBody(props: {
           <div>
             <p className="eyebrow">Typed placeholder schema</p>
             <h2 id="ov-classes-h" className="h-sec">
-              Nine entity classes around the claims boundary
+              Nine entity classes: in-distribution scores &amp; OOD blind spots
             </h2>
           </div>
           <p className="muted">
-            Recomputed from the 400-claim held-out evaluation (<span className="mono">claims-pii-v1</span>).
+            Precision and recall below are on the in-distribution <span className="mono">claims-pii-v1</span>{' '}
+            regression suite (<span className="mono">n = 400</span>).
           </p>
         </div>
 
@@ -212,9 +256,9 @@ export function OverviewBody(props: {
                   <th scope="col">Token</th>
                   <th scope="col">Class &amp; claims scope</th>
                   <th scope="col">Deterministic RE2 detector &amp; validator</th>
-                  <th scope="col">Precision</th>
-                  <th scope="col">Recall</th>
-                  <th scope="col">Outbound leak gate</th>
+                  <th scope="col">In-Dist P</th>
+                  <th scope="col">In-Dist R</th>
+                  <th scope="col">OOD coverage &amp; known limits</th>
                 </tr>
               </thead>
               <tbody>
@@ -227,24 +271,24 @@ export function OverviewBody(props: {
                           {cls.token}
                         </span>
                       </th>
-                      <td>
+                      <td data-label="Class">
                         <strong>{cls.label}</strong>
                         <br />
                         <span className="muted">{cls.scope}</span>
                       </td>
-                      <td>
+                      <td data-label="Detector">
                         {cls.detector}
                         <br />
                         <span className="muted">Check: {cls.validator}</span>
                       </td>
-                      <td className="mono">
+                      <td className="mono" data-label="In-dist precision">
                         {stats ? pct(stats.precision.point, 1) : '100.0%'}
                       </td>
-                      <td className="mono">
+                      <td className="mono" data-label="In-dist recall">
                         {stats ? pct(stats.recall.point, 1) : '100.0%'}
                       </td>
-                      <td>
-                        <span className="badge badge-red">Vault canary + residual gate</span>
+                      <td className="muted" data-label="OOD & limits">
+                        {CLASS_OOD_NOTES[cls.code] ?? 'Rule-bounded US formats'}
                       </td>
                     </tr>
                   );

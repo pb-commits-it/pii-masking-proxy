@@ -1,10 +1,10 @@
 {
   "label": "Sample data \u00b7 not a model run",
-  "manifest_path": "bundles/70f1d8a400c5d1474760f7d64ae2f0b650183e093e8916b36f231a52b203e4bf/manifest.json",
-  "manifest_sha256": "70f1d8a400c5d1474760f7d64ae2f0b650183e093e8916b36f231a52b203e4bf",
+  "manifest_path": "bundles/004b7cd210f7f216df4b60c41f76551ff1b46b28ca4eba506b355487d965adac/manifest.json",
+  "manifest_sha256": "004b7cd210f7f216df4b60c41f76551ff1b46b28ca4eba506b355487d965adac",
   "presets_index_path": "presets/132718991c4ff143a6440025d023ada4ac9c900e17778e63d39e91037825bfd8.json",
   "recorded": false,
-  "release_path": "bundles/70f1d8a400c5d1474760f7d64ae2f0b650183e093e8916b36f231a52b203e4bf/release.json",
-  "report_path": "report/ea755a898b62270d19d5d0bc4ef2b2fe1d298c7ff8d5b26b7592b57e155dd04e.json",
+  "release_path": "bundles/004b7cd210f7f216df4b60c41f76551ff1b46b28ca4eba506b355487d965adac/release.json",
+  "report_path": "report/05d353adcf7582facab7777591509e1a17d02f1f8ded0a126d5ca58aa7ab95ae.json",
   "schema": "field.example-run.v1"
 }

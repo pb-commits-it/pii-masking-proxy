@@ -9,7 +9,7 @@ description = "Deterministic RE2 PII masking, fail-closed leak gate, exact UTF-8
 requires-python = ">=3.12,<3.14"
 license = { file = "LICENSE" }
 dependencies = [
-    "field-kit @ git+https://github.com/pb-commits-it/field-kit.git@4c93048830f04846f525746f1b6e765e60431bca",
+    "field-kit @ git+https://github.com/pb-commits-it/field-kit.git@a801186ea01253c7c939ae8b43dfba0ba7b5b558",
     "fastapi==0.168.3",
     "google-re2==1.1.20261208",
     "jsonschema==4.26.0",
@@ -31,6 +31,7 @@ dev = [
     "httpx==0.29.0",
     "hypothesis==6.177.1",
     "PyYAML==6.0.5",
+    "fonttools[woff]==4.61.1",
     "types-PyYAML==6.0.12.20261217",
     "types-jsonschema==4.26.0.20261006",
 ]
@@ -42,9 +43,11 @@ allow-direct-references = true
 packages = ["src/pii_proxy"]
 
 [tool.uv]
-required-version = "==0.9.26"
+required-version = ">=0.9.26,<0.11.0"
 python-preference = "only-managed"
 python-downloads-json-url = "toolchain/python-downloads.json"
+environments = ["platform_python_implementation == 'CPython'"]
+override-dependencies = ["brotli==1.2.1"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -69,5 +72,5 @@ explicit_package_bases = true
 files = ["src/pii_proxy", "tests", "tools"]
 
 [[tool.mypy.overrides]]
-module = ["re2", "re2.*"]
+module = ["re2", "re2.*", "fontTools", "fontTools.*", "brotli"]
 ignore_missing_imports = true

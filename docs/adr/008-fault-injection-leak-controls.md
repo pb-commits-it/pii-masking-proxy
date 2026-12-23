@@ -1,6 +1,6 @@
-# ADR 008 (D8) — Rule-drop fault-injection controls in CI before reporting zero leaks
+# ADR 008 (D8) — Fault-injection and pattern-narrowing controls across synthetic and OOD suites
 
 - **Status:** Accepted
-- **Context:** Claiming `0 / 400` outbound leaks is vacuous if the outbound leak gate or benchmark scorer fails to trigger when a primary recognizer misses an identifier.
-- **Decision:** Run nine mutated rule-drop fault-injection control passes (`CLM-FAULT-01`…`09`, disabling one primary entity class or OCR-split SSN pattern per control) in `pii-proxy fault-controls --check` and CI, requiring the outbound leak gate and benchmark scorer to block and flag `100%` of injected leaks before accepting any held-out evaluation.
-- **Consequences:** Both the runtime fail-closed gate and the offline benchmark scorer are proven active on every push.
+- **Context:** Reporting `0 / 400` in-distribution leaks is insufficient if the outbound leak gate shares patterns with the primary masker or is never tested on narrowed rules and out-of-distribution inputs.
+- **Decision:** Run nine class-drop fault controls (`CLM-FAULT-01`…`09`) in `pii-proxy fault-controls --check` via candidate filtering against the standalone `lexical_scan.py` gate, AND run sub-rule pattern-narrowing candidate-filtering mutations over the 62-item hand-written synthetic OOD suite in `pii-proxy eval-ood --check`, reporting the exact independent catch rate (`87.0%`, `20 / 23`) alongside OOD residual leaks (`14 / 62`).
+- **Consequences:** Both the runtime lexical gate and offline benchmark scorer are verified with zero shared compiled regex objects or validator functions (while domain prefix grammars for `CLM`/`MED`/NANP target the same identifier formats).

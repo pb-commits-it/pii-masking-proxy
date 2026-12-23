@@ -26,12 +26,14 @@ from pii_proxy.corpus.types import (
 )
 from pii_proxy.engine import (
     ENTITY_CLASSES,
-    TOKEN_LIKE_RE,
     LeakGateBlocked,
+    assemble_masked_result,
     build_rules_summary,
+    detect_candidates,
     leak_gate,
     mask_bytes,
     normalize_ocr_digits,
+    resolve_overlaps,
     restore_outbound,
     verify_input_roundtrip,
 )
@@ -39,12 +41,13 @@ from pii_proxy.engine import (
 BENCHMARK_METHOD_ID = "claims.pii-masking.v1"
 
 
+_VALID_VAULT_PLACEHOLDER_RE = re.compile(
+    rb"\[(?:" + b"|".join(c.encode("ascii") for c in ENTITY_CLASSES) + rb")_[0-9]{2,3}\]"
+)
+
+
 def _blank_tokens(masked_bytes: bytes) -> bytes:
-    buf = bytearray(masked_bytes)
-    for m in TOKEN_LIKE_RE.finditer(masked_bytes):
-        s, e = m.span()
-        buf[s:e] = b" " * (e - s)
-    return bytes(buf)
+    return _VALID_VAULT_PLACEHOLDER_RE.sub(lambda m: b" " * (m.end() - m.start()), masked_bytes)
 
 
 _BENCH_DATE_CURRENCY_RE = re.compile(
@@ -119,7 +122,8 @@ def run_fault_injection_controls() -> dict[str, Any]:
 
     for idx, dropped_cls in enumerate(control_order, start=1):
         cid = f"CLM-FAULT-{idx:02d}"
-        partial = mask_bytes(doc.raw_bytes, disabled_classes=frozenset({dropped_cls}))
+        kept = [c for c in detect_candidates(doc.raw_bytes) if c.entity_class != dropped_cls]
+        partial = assemble_masked_result(doc.raw_bytes, resolve_overlaps(kept))
         leaked_spans = count_outbound_gold_leaks(partial.masked_bytes, doc.gold_spans)
         flagged = leaked_spans > 0
         if flagged:
@@ -190,6 +194,7 @@ def evaluate_corpus_split(corpus: GeneratedCorpus, *, split: str = "held-out") -
     stratum_leaks: dict[str, int] = {str(s["key"]): 0 for s in STRATA_SPEC}
 
     outbound_leak_count = 0
+    outbound_leak_documents = 0
     zero_leak_docs = 0
     gate_blocked_docs = 0
     roundtrip_exact = 0
@@ -206,12 +211,17 @@ def evaluate_corpus_split(corpus: GeneratedCorpus, *, split: str = "held-out") -
             gate_passed = False
             gate_blocked_docs += 1
         rules_masked = build_rules_summary(masked)
-        _ = restore_outbound(rules_masked, masked.vault)
+        restored_rules = restore_outbound(rules_masked, masked.vault)
         rt_ok = verify_input_roundtrip(doc.raw_bytes, masked.masked_bytes, masked.vault)
         latencies_ms.append((time.perf_counter() - t0) * 1000.0)
 
+        referenced_tokens = [tok for tok in masked.vault if tok.encode("ascii") in rules_masked]
+        rules_ok = _VALID_VAULT_PLACEHOLDER_RE.search(restored_rules) is None and all(
+            masked.vault[tok] in restored_rules for tok in referenced_tokens
+        )
         if rt_ok:
             roundtrip_exact += 1
+        if rules_ok:
             rules_restored_exact += 1
 
         if gate_passed:
@@ -220,6 +230,8 @@ def evaluate_corpus_split(corpus: GeneratedCorpus, *, split: str = "held-out") -
             stratum_leaks[doc.stratum] += doc_leaks
             if doc_leaks == 0:
                 zero_leak_docs += 1
+            else:
+                outbound_leak_documents += 1
         else:
             zero_leak_docs += 1
 
@@ -264,24 +276,36 @@ def evaluate_corpus_split(corpus: GeneratedCorpus, *, split: str = "held-out") -
             "f1": f1_pt,
         }
 
+    total_gold_spans = int(micro["tp"]) + int(micro["fn"])
     lat_sorted = sorted(latencies_ms)
     core: dict[str, Any] = {
         "schema": "claims.pii-benchmark.v1",
         "method": BENCHMARK_METHOD_ID,
+        "scope_note": (
+            "In-distribution synthetic regression suite (generator and RE2 rules share one"
+            " specification; see data/eval/ood-eval-report.v1.json for out-of-distribution recall)."
+        ),
         "split": split,
         "corpus_manifest_sha256": corpus.manifest["manifest_sha256"],
         "bootstrap_resamples": BOOTSTRAP_RESAMPLES,
         "denominator": n_docs,
+        "gold_spans_total": total_gold_spans,
         "outbound_leak_count": outbound_leak_count,
+        "outbound_leak_spans": outbound_leak_count,
+        "outbound_leak_documents": outbound_leak_documents,
         "outbound_leak_blocked_documents": gate_blocked_docs,
         "zero_leak_documents": zero_leak_docs,
         "outbound_leak_rate": {
-            "point": round(outbound_leak_count / n_docs, 6),
-            "ci95_wilson": list(wilson_95_interval(outbound_leak_count, n_docs)),
+            "point": round(outbound_leak_documents / n_docs, 6),
+            "ci95_wilson": list(wilson_95_interval(outbound_leak_documents, n_docs)),
         },
         "zero_leak_rate": {
             "point": round(zero_leak_docs / n_docs, 6),
             "ci95_wilson": list(wilson_95_interval(zero_leak_docs, n_docs)),
+        },
+        "recall_in_distribution_rule_of_three_95_lower": {
+            "span_level": round(1.0 - 3.0 / max(1, total_gold_spans), 6),
+            "document_level": round(1.0 - 3.0 / max(1, n_docs), 6),
         },
         "input_roundtrip_exact_count": roundtrip_exact,
         "input_roundtrip_rate": {
@@ -308,7 +332,8 @@ def evaluate_corpus_split(corpus: GeneratedCorpus, *, split: str = "held-out") -
             "p95": _percentile(lat_sorted, 0.95),
             "p99": _percentile(lat_sorted, 0.99),
             "note": (
-                "Measured single-worker CPU google-re2 mask + leak_gate + rules + restore latency"
+                "Host-dependent single-worker CPU google-re2 mask + lexical leak_gate + rules +"
+                " restore wall time over 400 claims (excluded from deterministic_core_sha256)"
             ),
         },
     }

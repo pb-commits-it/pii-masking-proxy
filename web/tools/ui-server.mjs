@@ -55,7 +55,7 @@ export async function startLiveLoopbackServer(rootDir, distDir) {
   );
 
   let ready = false;
-  for (let i = 0; i < 60; i += 1) {
+  for (let i = 0; i < 250; i += 1) {
     try {
       const r = await fetch(`${origin}/healthz`);
       if (r.ok) {

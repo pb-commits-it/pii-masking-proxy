@@ -82,6 +82,22 @@ export declare const color: {
         readonly "accent-text": "#c13a2f";
         readonly ground: "#f4f6fa";
     };
+    readonly night: {
+        readonly ground: "#0a1834";
+        readonly card: "#102247";
+        readonly panel: "#172c57";
+        readonly ink: "#e9e6dd";
+        readonly "text-2": "#d2d9e8";
+        readonly muted: "#a6b4cf";
+        readonly rule: "#6680ad";
+        readonly signal: "#ee5c40";
+        readonly "signal-text": "#ff8a73";
+        readonly "a-accent": "#6bc9a6";
+        readonly "b-accent": "#8ab4f8";
+        readonly "c-accent": "#ff9a52";
+        readonly "d-accent": "#5fd1d6";
+        readonly "e-accent": "#8fb2ff";
+    };
 };
 /** Every colour with its role and custom property, for brand boards and docs. */
 export declare const swatches: readonly [{
@@ -369,6 +385,76 @@ export declare const swatches: readonly [{
     readonly hex: "#f4f6fa";
     readonly cssVar: "--fk-e-ground";
     readonly role: "Vellum: ground";
+}, {
+    readonly token: "night.ground";
+    readonly hex: "#0a1834";
+    readonly cssVar: "--fk-night-ground";
+    readonly role: "Cyanotype night: dark page ground";
+}, {
+    readonly token: "night.card";
+    readonly hex: "#102247";
+    readonly cssVar: "--fk-night-card";
+    readonly role: "Raised card surface on cyanotype night";
+}, {
+    readonly token: "night.panel";
+    readonly hex: "#172c57";
+    readonly cssVar: "--fk-night-panel";
+    readonly role: "Elevated row and control surface on cyanotype night";
+}, {
+    readonly token: "night.ink";
+    readonly hex: "#e9e6dd";
+    readonly cssVar: "--fk-night-ink";
+    readonly role: "Primary text on cyanotype night";
+}, {
+    readonly token: "night.text-2";
+    readonly hex: "#d2d9e8";
+    readonly cssVar: "--fk-night-text-2";
+    readonly role: "Lead and row text on cyanotype night";
+}, {
+    readonly token: "night.muted";
+    readonly hex: "#a6b4cf";
+    readonly cssVar: "--fk-night-muted";
+    readonly role: "Secondary text and captions on cyanotype night";
+}, {
+    readonly token: "night.rule";
+    readonly hex: "#6680ad";
+    readonly cssVar: "--fk-night-rule";
+    readonly role: "Rules, borders and scale ticks on cyanotype night";
+}, {
+    readonly token: "night.signal";
+    readonly hex: "#ee5c40";
+    readonly cssVar: "--fk-night-signal";
+    readonly role: "Vermilion active line and alert graphic on cyanotype night";
+}, {
+    readonly token: "night.signal-text";
+    readonly hex: "#ff8a73";
+    readonly cssVar: "--fk-night-signal-text";
+    readonly role: "Vermilion alert text on cyanotype night";
+}, {
+    readonly token: "night.a-accent";
+    readonly hex: "#6bc9a6";
+    readonly cssVar: "--fk-night-a-accent";
+    readonly role: "Client A drive-green accent adapted for dark grounds";
+}, {
+    readonly token: "night.b-accent";
+    readonly hex: "#8ab4f8";
+    readonly cssVar: "--fk-night-b-accent";
+    readonly role: "Client B navy accent adapted for dark grounds";
+}, {
+    readonly token: "night.c-accent";
+    readonly hex: "#ff9a52";
+    readonly cssVar: "--fk-night-c-accent";
+    readonly role: "Client C molten accent adapted for dark grounds";
+}, {
+    readonly token: "night.d-accent";
+    readonly hex: "#5fd1d6";
+    readonly cssVar: "--fk-night-d-accent";
+    readonly role: "Client D canal-teal accent adapted for dark grounds";
+}, {
+    readonly token: "night.e-accent";
+    readonly hex: "#8fb2ff";
+    readonly cssVar: "--fk-night-e-accent";
+    readonly role: "Client E blue-pencil accent adapted for dark grounds";
 }];
 /** Every colour pairing the tokens declare. The contrast test checks each against the minimum for its kind. */
 export declare const pairs: readonly [{
@@ -833,6 +919,146 @@ export declare const pairs: readonly [{
     readonly bgHex: "#f4f6fa";
     readonly kind: "graphic";
     readonly use: "Client E red line in the mark";
+}, {
+    readonly fg: "night.ink";
+    readonly bg: "night.ground";
+    readonly fgHex: "#e9e6dd";
+    readonly bgHex: "#0a1834";
+    readonly kind: "text";
+    readonly use: "Dark page body text";
+}, {
+    readonly fg: "night.ink";
+    readonly bg: "night.card";
+    readonly fgHex: "#e9e6dd";
+    readonly bgHex: "#102247";
+    readonly kind: "text";
+    readonly use: "Dark card body text";
+}, {
+    readonly fg: "night.ink";
+    readonly bg: "night.panel";
+    readonly fgHex: "#e9e6dd";
+    readonly bgHex: "#172c57";
+    readonly kind: "text";
+    readonly use: "Dark elevated row text";
+}, {
+    readonly fg: "night.text-2";
+    readonly bg: "night.ground";
+    readonly fgHex: "#d2d9e8";
+    readonly bgHex: "#0a1834";
+    readonly kind: "text";
+    readonly use: "Dark lead text";
+}, {
+    readonly fg: "night.text-2";
+    readonly bg: "night.panel";
+    readonly fgHex: "#d2d9e8";
+    readonly bgHex: "#172c57";
+    readonly kind: "text";
+    readonly use: "Dark secondary row text";
+}, {
+    readonly fg: "night.muted";
+    readonly bg: "night.ground";
+    readonly fgHex: "#a6b4cf";
+    readonly bgHex: "#0a1834";
+    readonly kind: "text";
+    readonly use: "Dark caption text on ground";
+}, {
+    readonly fg: "night.muted";
+    readonly bg: "night.card";
+    readonly fgHex: "#a6b4cf";
+    readonly bgHex: "#102247";
+    readonly kind: "text";
+    readonly use: "Dark caption text on card";
+}, {
+    readonly fg: "night.muted";
+    readonly bg: "night.panel";
+    readonly fgHex: "#a6b4cf";
+    readonly bgHex: "#172c57";
+    readonly kind: "text";
+    readonly use: "Dark caption text on control";
+}, {
+    readonly fg: "night.signal-text";
+    readonly bg: "night.ground";
+    readonly fgHex: "#ff8a73";
+    readonly bgHex: "#0a1834";
+    readonly kind: "text";
+    readonly use: "Dark alert text on ground";
+}, {
+    readonly fg: "night.signal-text";
+    readonly bg: "night.panel";
+    readonly fgHex: "#ff8a73";
+    readonly bgHex: "#172c57";
+    readonly kind: "text";
+    readonly use: "Dark alert text on elevated surface";
+}, {
+    readonly fg: "night.rule";
+    readonly bg: "night.ground";
+    readonly fgHex: "#6680ad";
+    readonly bgHex: "#0a1834";
+    readonly kind: "graphic";
+    readonly use: "Dark border on ground";
+}, {
+    readonly fg: "night.rule";
+    readonly bg: "night.panel";
+    readonly fgHex: "#6680ad";
+    readonly bgHex: "#172c57";
+    readonly kind: "graphic";
+    readonly use: "Dark border on elevated surface";
+}, {
+    readonly fg: "night.signal";
+    readonly bg: "night.ground";
+    readonly fgHex: "#ee5c40";
+    readonly bgHex: "#0a1834";
+    readonly kind: "graphic";
+    readonly use: "Dark vermilion signal line";
+}, {
+    readonly fg: "focus.on-dark";
+    readonly bg: "night.ground";
+    readonly fgHex: "#f2c12e";
+    readonly bgHex: "#0a1834";
+    readonly kind: "graphic";
+    readonly use: "Focus ring on cyanotype night";
+}, {
+    readonly fg: "focus.on-dark";
+    readonly bg: "night.panel";
+    readonly fgHex: "#f2c12e";
+    readonly bgHex: "#172c57";
+    readonly kind: "graphic";
+    readonly use: "Focus ring on elevated night surface";
+}, {
+    readonly fg: "night.a-accent";
+    readonly bg: "night.ground";
+    readonly fgHex: "#6bc9a6";
+    readonly bgHex: "#0a1834";
+    readonly kind: "text";
+    readonly use: "Client A dark accent text";
+}, {
+    readonly fg: "night.b-accent";
+    readonly bg: "night.ground";
+    readonly fgHex: "#8ab4f8";
+    readonly bgHex: "#0a1834";
+    readonly kind: "text";
+    readonly use: "Client B dark accent text";
+}, {
+    readonly fg: "night.c-accent";
+    readonly bg: "night.ground";
+    readonly fgHex: "#ff9a52";
+    readonly bgHex: "#0a1834";
+    readonly kind: "text";
+    readonly use: "Client C dark accent text";
+}, {
+    readonly fg: "night.d-accent";
+    readonly bg: "night.ground";
+    readonly fgHex: "#5fd1d6";
+    readonly bgHex: "#0a1834";
+    readonly kind: "text";
+    readonly use: "Client D dark accent text";
+}, {
+    readonly fg: "night.e-accent";
+    readonly bg: "night.ground";
+    readonly fgHex: "#8fb2ff";
+    readonly bgHex: "#0a1834";
+    readonly kind: "text";
+    readonly use: "Client E dark accent text";
 }];
 export declare const font: {
     readonly hub: "'Instrument Sans', ui-sans-serif, system-ui, sans-serif";
@@ -955,6 +1181,20 @@ export declare const cssVars: {
     readonly "--fk-e-accent": "#d2463a";
     readonly "--fk-e-accent-text": "#c13a2f";
     readonly "--fk-e-ground": "#f4f6fa";
+    readonly "--fk-night-ground": "#0a1834";
+    readonly "--fk-night-card": "#102247";
+    readonly "--fk-night-panel": "#172c57";
+    readonly "--fk-night-ink": "#e9e6dd";
+    readonly "--fk-night-text-2": "#d2d9e8";
+    readonly "--fk-night-muted": "#a6b4cf";
+    readonly "--fk-night-rule": "#6680ad";
+    readonly "--fk-night-signal": "#ee5c40";
+    readonly "--fk-night-signal-text": "#ff8a73";
+    readonly "--fk-night-a-accent": "#6bc9a6";
+    readonly "--fk-night-b-accent": "#8ab4f8";
+    readonly "--fk-night-c-accent": "#ff9a52";
+    readonly "--fk-night-d-accent": "#5fd1d6";
+    readonly "--fk-night-e-accent": "#8fb2ff";
     readonly "--fk-font-hub": "'Instrument Sans', ui-sans-serif, system-ui, sans-serif";
     readonly "--fk-font-mono": "'Martian Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace";
     readonly "--fk-font-a-display": "'Big Shoulders Display', 'Arial Narrow', ui-sans-serif, sans-serif";

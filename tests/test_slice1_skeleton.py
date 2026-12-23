@@ -1,4 +1,4 @@
-"""Slice 1 skeleton, vendored field-kit pins, workflow policy, containment, and ADR tests."""
+"""Repository skeleton, vendored field-kit pins, workflow policy, containment, and ADR tests."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ def test_workflow_policy_and_binaries_manifest() -> None:
 
 def test_vendored_fieldkit_session_pin() -> None:
     meta = json.loads((ROOT / "src/pii_proxy/_vendor/VENDORED.json").read_text(encoding="utf-8"))
-    assert meta["commit"] == "4c93048830f04846f525746f1b6e765e60431bca"
+    assert meta["commit"] == "a801186ea01253c7c939ae8b43dfba0ba7b5b558"
     for item in meta["files"].values():
         target = ROOT / item["to"]
         assert hashlib.sha256(target.read_bytes()).hexdigest() == item["sha256"]
@@ -65,6 +65,8 @@ def test_containment_units_and_adrs() -> None:
     ngx = (ROOT / "deploy/nginx/pii-masking-proxy.conf").read_text(encoding="utf-8")
     assert "client_max_body_size 2k;" in ngx
     assert "proxy_max_temp_file_size 0;" in ngx
+    assert "limit_req zone=field_pii_custom_req" in ngx
+    assert "limit_conn field_pii_conn" in ngx
     assert 'add_header Cache-Control "no-store" always;' in ngx
 
     arch = (ROOT / "docs/architecture.md").read_text(encoding="utf-8")

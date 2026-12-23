@@ -40,12 +40,22 @@
 
   --wg-ink: #1f3354;
   --wg-ink-deep: #15243d;
+  --wg-border: #1f3354;
   --wg-mercury: #c9d2dc;
   --wg-mercury-soft: #e6ebf1;
   --wg-ground: #f5f6f8;
   --wg-paper: #ffffff;
   --wg-slate: #42526b;
   --wg-text: #111315;
+  --wg-lead: #1f2630;
+  --wg-pane-fg: #161b22;
+  --wg-pane-foot-bg: #fafbfc;
+  --wg-input-bg: #fbfcfd;
+  --wg-btn-primary-bg: #1f3354;
+  --wg-btn-primary-fg: #ffffff;
+  --wg-btn-primary-hover: #15243d;
+  --wg-badge-navy-bg: #1f3354;
+  --wg-badge-navy-fg: #ffffff;
   --wg-accent: #b8402f;
   --wg-accent-ink: #962d1e;
   --wg-accent-soft: #fdf2f0;
@@ -53,6 +63,20 @@
   --wg-ok-soft: #eaf3ee;
   --wg-warn-ink: #5f4700;
   --wg-warn-soft: #fcf3d4;
+  --wg-warn-border: #8a6900;
+  --wg-warn-banner-fg: #2b2100;
+
+  --diag-bg: #f5f6f8;
+  --diag-card: #ffffff;
+  --diag-soft: #e6ebf1;
+  --diag-border: #1f3354;
+  --diag-ink: #1f3354;
+  --diag-text: #111315;
+  --diag-muted: #42526b;
+  --diag-red-bg: #fdf2f0;
+  --diag-red-ink: #962d1e;
+  --diag-ok-bg: #eaf3ee;
+  --diag-ok-ink: #184d38;
 
   --font-display: 'Newsreader', Georgia, serif;
   --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
@@ -60,8 +84,16 @@
 
   --focus-light: #151a18;
   --focus-dark: #f2c12e;
+  --focus-current: #151a18;
   --measure: 1360px;
   --gutter: 36px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+  }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -82,7 +114,7 @@ button { cursor: pointer; }
 button:disabled, textarea:disabled { cursor: not-allowed; opacity: 0.58; }
 
 :focus-visible {
-  outline: 3px solid var(--focus-light);
+  outline: 3px solid var(--focus-current);
   outline-offset: 3px;
   border-radius: 2px;
 }
@@ -179,7 +211,7 @@ button:disabled, textarea:disabled { cursor: not-allowed; opacity: 0.58; }
   gap: 24px;
   min-height: 62px;
   padding: 0 24px;
-  background: var(--wg-ink);
+  background: #1f3354;
   color: #ffffff;
   border-bottom: 3px solid var(--wg-accent);
   box-shadow: 0 2px 0 rgba(17,19,21,.08);
@@ -187,7 +219,7 @@ button:disabled, textarea:disabled { cursor: not-allowed; opacity: 0.58; }
 .wg-brand { display: inline-flex; align-items: center; gap: 12px; padding: 8px 0; text-decoration: none; flex: none; }
 .wg-brand-meta { display: grid; gap: 2px; }
 .wg-brand-name { font: 500 20px/1.05 var(--font-display); letter-spacing: -0.01em; color: #ffffff; }
-.wg-brand-sub { font: 500 10px/1.2 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--wg-mercury); }
+.wg-brand-sub { font: 500 10px/1.2 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: #c9d2dc; }
 .wg-nav { display: flex; align-items: stretch; gap: 4px; align-self: stretch; }
 .wg-tab {
   display: inline-flex;

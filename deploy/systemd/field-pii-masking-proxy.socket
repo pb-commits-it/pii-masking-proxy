@@ -1,5 +1,5 @@
 [Unit]
-Description=Field Project 06 PII Masking Proxy Unix Socket
+Description=Weatherglass Mutual PII Masking Proxy Unix Socket
 
 [Socket]
 ListenStream=/run/field/pii-masking-proxy/app.sock

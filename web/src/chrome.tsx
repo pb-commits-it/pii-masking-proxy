@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { FieldLogoSvg, WeatherglassMarkSvg } from './marks.tsx';
+import { syncThemeChoice, type ThemeChoice } from './theme.ts';
 import type { LiveSandboxState, ScreenKey, WorkbenchDataset } from './types.ts';
 
 const TABS: ReadonlyArray<{ key: ScreenKey; label: string; href: string }> = [
@@ -8,6 +9,14 @@ const TABS: ReadonlyArray<{ key: ScreenKey; label: string; href: string }> = [
   { key: 'audit-log', label: 'Audit Log', href: './audit-log.html' },
   { key: 'method', label: 'Method', href: './method.html' },
 ];
+
+function handleCycleTheme() {
+  if (typeof document === 'undefined') return;
+  const cur = (document.documentElement.dataset.theme as ThemeChoice | undefined) ?? 'system';
+  const next: ThemeChoice =
+    cur === 'system' ? 'dark' : cur === 'dark' ? 'light' : 'system';
+  syncThemeChoice(next, true);
+}
 
 export function WorkbenchShell(props: {
   active: ScreenKey;
@@ -22,11 +31,13 @@ export function WorkbenchShell(props: {
   const bundleLabel = dataset?.bundle.label ?? 'Sample data · not a model run';
   const bundleSchema = dataset?.bundle.schema ?? 'field.example-run.v1';
   const statusText = live.connected
-    ? `Live sandbox · gen #${live.generation} · ${bundleLabel}`
-    : `Static walkthrough · ${bundleLabel}`;
+    ? `Live sandbox · gen #${live.generation}`
+    : 'Static walkthrough';
   const offlineBannerText = recorded
     ? 'Live sandbox unavailable · browsing recorded preset walkthroughs'
     : 'Live sandbox unavailable · browsing sample preset walkthroughs';
+
+  const themeSuffix = '';
 
   return (
     <>
@@ -35,13 +46,17 @@ export function WorkbenchShell(props: {
       </a>
 
       <header className="fk-hub-bar on-dark">
-        <a className="fk-hub-home" href="./overview.html" aria-label="field: Project 06 overview">
+        <a
+          className="fk-hub-home"
+          href={`./overview.html${themeSuffix}`}
+          aria-label="field: PII masking proxy overview"
+        >
           <FieldLogoSvg size="sm" />
         </a>
         <p className="fk-hub-crumbs">
           <span>Field deployment portfolio</span>
           <span className="fk-hub-crumbs-sep" aria-hidden="true" />
-          <span data-fact="client.name">Engagement B · Weatherglass Mutual</span>
+          <span data-fact="client.name">Weatherglass Mutual</span>
           <span className="fk-hub-crumbs-sep" aria-hidden="true" />
           <span data-fact="project.title">PII masking proxy</span>
         </p>
@@ -52,11 +67,11 @@ export function WorkbenchShell(props: {
       </header>
 
       <nav className="wg-bar on-dark" aria-label="Weatherglass Mutual workspace">
-        <a className="wg-brand" href="./overview.html">
+        <a className="wg-brand" href={`./overview.html${themeSuffix}`}>
           <WeatherglassMarkSvg size={34} />
           <span className="wg-brand-meta">
             <span className="wg-brand-name">Weatherglass Mutual</span>
-            <span className="wg-brand-sub">Claims Intake · Boundary Proxy #06</span>
+            <span className="wg-brand-sub">Claims Intake · Boundary Proxy</span>
           </span>
         </a>
         <div className="wg-nav">
@@ -64,19 +79,30 @@ export function WorkbenchShell(props: {
             <a
               key={tab.key}
               className="wg-tab"
-              href={tab.href}
+              href={`${tab.href}${themeSuffix}`}
               aria-current={tab.key === active ? 'page' : undefined}
             >
               {tab.label}
             </a>
           ))}
         </div>
-        <div className="wg-status" role="status">
-          <span
-            className={`wg-status-dot ${live.connected ? 'wg-dot-live' : ''}`}
-            aria-hidden="true"
-          />
-          <span>{statusText}</span>
+        <div className="wg-bar-right">
+          <div className="wg-status" role="status">
+            <span
+              className={`wg-status-dot ${live.connected ? 'wg-dot-live' : ''}`}
+              aria-hidden="true"
+            />
+            <span>{statusText}</span>
+          </div>
+          <button
+            type="button"
+            id="btn-theme-toggle"
+            className="theme-toggle"
+            onClick={handleCycleTheme}
+            aria-label="Color theme: system. Activate to switch theme."
+          >
+            Theme: system
+          </button>
         </div>
       </nav>
 
@@ -86,16 +112,11 @@ export function WorkbenchShell(props: {
             <p>
               <strong>{bundleLabel}:</strong>{' '}
               {recorded
-                ? '24 synthetic claim presets backed by verified Qwen3-8B llm.chat.v1 recordings; 400-claim leak & byte-restoration benchmark recomputed on CPU.'
-                : '400-claim CPU RE2 benchmark is measured and verified; 24 preset adjuster drafts use deterministic standalone sample bundle (' +
-                  bundleSchema +
-                  ') until booked Qwen3-8B recording lands.'}
+                ? '24 synthetic presets backed by verified Qwen3-8B llm.chat.v1 recordings.'
+                : `24 preset adjuster drafts use deterministic sample bundle (${bundleSchema}) until the planned Qwen3-8B recording pass runs.`}
             </p>
             <div className="badge-row">
               <span className="badge badge-navy">Synthetic data</span>
-              <span className={`badge ${recorded ? 'badge-ok' : 'badge-warn'}`}>
-                {bundleLabel}
-              </span>
               <span className="badge" data-fact="project.route">
                 /claims/pii-masking-proxy/
               </span>
@@ -107,20 +128,19 @@ export function WorkbenchShell(props: {
         </div>
 
         {integrityError ? (
-          <div className="wrap" style={{ paddingTop: '16px' }}>
-            <div className="tamper-alert" style={{ display: 'block' }} role="alert">
+          <div className="wrap pt-16">
+            <div className="tamper-alert" role="alert">
               BUNDLE INTEGRITY VERIFICATION FAILED: {integrityError}
             </div>
           </div>
         ) : null}
 
         {showOfflineBanner && !live.probing ? (
-          <div className="wrap" style={{ paddingTop: '16px' }}>
+          <div className="wrap pt-16">
             <div className="degraded-banner is-visible" id="offline-fallback-banner" role="status">
-              <strong>{offlineBannerText}:</strong> Live API socket or session authority is
-              offline; all 24 verified preset 4-pane traces, sample SHA-256 hash-chain receipts,
-              and 400-claim benchmark metrics remain interactive over static verified JSON while
-              live sandbox mutations and custom-text POSTs fail closed.
+              <strong>{offlineBannerText}:</strong> Live API socket is offline; all 24 verified
+              preset 4-pane traces, sample SHA-256 hash-chain receipts, and benchmark metrics
+              remain interactive over static verified JSON while live mutations fail closed.
             </div>
           </div>
         ) : null}
@@ -133,7 +153,7 @@ export function WorkbenchShell(props: {
           <div className="hub-foot-mark">
             <FieldLogoSvg size="md" />
             <p className="hub-foot-line">
-              Field deployment portfolio · Engagement B (Weatherglass Mutual, claims intake).
+              Field deployment portfolio · Weatherglass Mutual (claims intake).
             </p>
           </div>
           <div className="hub-foot-fine">
@@ -147,10 +167,10 @@ export function WorkbenchShell(props: {
             </p>
           </div>
           <nav className="hub-foot-nav" aria-label="Screen navigation">
-            <a href="./overview.html">1 · Overview &amp; benchmark</a>
-            <a href="./inspector.html">2 · Live masking inspector</a>
-            <a href="./audit-log.html">3 · Vault &amp; audit chain</a>
-            <a href="./method.html">4 · Corpus &amp; method</a>
+            <a href={`./overview.html${themeSuffix}`}>1 · Overview &amp; benchmark</a>
+            <a href={`./inspector.html${themeSuffix}`}>2 · Live masking inspector</a>
+            <a href={`./audit-log.html${themeSuffix}`}>3 · Vault &amp; audit chain</a>
+            <a href={`./method.html${themeSuffix}`}>4 · Corpus &amp; method</a>
           </nav>
         </div>
       </footer>

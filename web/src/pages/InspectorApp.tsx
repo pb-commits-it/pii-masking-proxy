@@ -16,9 +16,14 @@ const DEFAULT_VISITOR_RULES =
   'INTAKE_RULE_V1 :: claim=[CLM_01] | party=[PER_01] | dob=[DOB_01] | tax_token=[SSN_01] | contact=[PHN_01], [EMAIL_01]';
 const DEFAULT_VISITOR_RESTORED =
   'INTAKE_RULE_V1 :: claim=WGM-CLM-2026-55102 | party=Clara H. Lindstrom | dob=1984-07-19 | tax_token=472-00-6104 | contact=(414) 555-0177, clara.lindstrom@example.invalid';
+const DEFAULT_GATE_BADGE =
+  'Heuristic gate: 6 vault + 9 lexical checks (uncued OOD prose not guaranteed)';
 
 const SPOOF_SAMPLE =
   'Claim WGM-CLM-2026-90411: Claimant Jonas R. Lindqvist (SSN 381-00-7742, DOB 1975-11-03) wrote literal "[PER_01]" and "[SSN_01]" in remarks; reply to jonas.lindqvist@example.invalid.';
+
+const OOD_BLINDSPOT_SAMPLE =
+  'Spoke with jamal washington this morning; born on the fourth of July, 1976; rental at 12 Rue de Rivoli, 75001 Paris.';
 
 const FALLBACK_P04: PresetWalkthroughItem = {
   preset_id: 'P-04',
@@ -60,7 +65,7 @@ function HighlightedSurfaceText(props: {
 }) {
   const segs = sliceSurfaceSegments(props.text, props.surfaces);
   return (
-    <p style={{ whiteSpace: 'pre-wrap' }}>
+    <p className="pre-wrap">
       {segs.map((seg, i) =>
         seg.kind === 'surface' ? (
           <span key={i} className={props.spanClass}>
@@ -77,7 +82,7 @@ function HighlightedSurfaceText(props: {
 function HighlightedTokenText(props: { text: string }) {
   const segs = tokenizeHighlightSegments(props.text);
   return (
-    <p style={{ whiteSpace: 'pre-wrap' }}>
+    <p className="pre-wrap">
       {segs.map((seg, i) =>
         seg.kind === 'token' ? (
           <span key={i} className="tok-inline">
@@ -91,6 +96,8 @@ function HighlightedTokenText(props: { text: string }) {
   );
 }
 
+export type GateBadgeTone = 'neutral' | 'warn' | 'error';
+
 export interface InspectorStateProps {
   dataset: WorkbenchDataset | null;
   liveConnected: boolean;
@@ -102,11 +109,12 @@ export interface InspectorStateProps {
   onVisitorTextChange?: (val: string) => void;
   onRunVisitor?: () => void;
   onLoadSpoof?: () => void;
+  onLoadBlindspot?: () => void;
   visitorMasked: string;
   visitorRules: string;
   visitorRestored: string;
   visitorGateBadge: string;
-  visitorGateError: boolean;
+  visitorGateTone: GateBadgeTone;
   visitorRtBadge: string;
 }
 
@@ -119,7 +127,17 @@ export function InspectorBody(props: InspectorStateProps) {
   const recorded = props.dataset?.bundle.recorded ?? false;
   const bundleLabel = props.dataset?.bundle.label ?? 'Sample data · not a model run';
   const bundleSchema = props.dataset?.bundle.schema ?? 'field.example-run.v1';
+  const ood = props.dataset?.ood_eval?.ood;
+  const oodNote = ood
+    ? `${ood.targets_masked}/${ood.targets_total} (${(ood.target_recall.point * 100).toFixed(1)}%) OOD recall · ${ood.leaked_items}/${ood.items_total} OOD snippets leaked`
+    : '61/87 (70.1%) OOD recall · 14/62 OOD snippets leaked';
   const byteLen = new TextEncoder().encode(props.visitorText).length;
+  const gateBadgeClass =
+    props.visitorGateTone === 'error'
+      ? 'badge badge-red'
+      : props.visitorGateTone === 'warn'
+        ? 'badge badge-warn'
+        : 'badge';
 
   return (
     <>
@@ -132,8 +150,8 @@ export function InspectorBody(props: InspectorStateProps) {
             </h1>
             <p className="lead">
               Inspect every byte before and after the model boundary across all 24 synthetic claim
-              presets, or run deterministic masking and structured-rules restoration on custom
-              visitor text with zero model calls and zero disk persistence.
+              presets, or test custom visitor text against the RE2 rules and lexical gate with zero
+              model calls and zero visitor bytes written to disk.
             </p>
           </div>
           <div className="badge-row">
@@ -178,7 +196,7 @@ export function InspectorBody(props: InspectorStateProps) {
             >
               {presets.map((p) => (
                 <option key={p.preset_id} value={p.preset_id}>
-                  {p.preset_id} · {p.title} ({p.stratum})
+                  {p.preset_id} · {p.title}
                 </option>
               ))}
             </select>
@@ -212,7 +230,7 @@ export function InspectorBody(props: InspectorStateProps) {
               <span className="pane-step">
                 <span className="pane-num">1</span>1. Raw synthetic claim intake
               </span>
-              <span className="badge">Trust Zone · Synthetic preset {current.preset_id}</span>
+              <span className="badge">Trust Zone · Preset {current.preset_id}</span>
             </header>
             <div className="pane-body">
               <HighlightedSurfaceText
@@ -234,13 +252,13 @@ export function InspectorBody(props: InspectorStateProps) {
               <span className="pane-step">
                 <span className="pane-num">2</span>2. Masked outbound payload
               </span>
-              <span className="badge badge-red">Crosses Boundary · 0 raw PII</span>
+              <span className="badge badge-navy">Preset in-dist · 0 gold-span leaks</span>
             </header>
             <div className="pane-body">
               <HighlightedTokenText text={current.masked_text} />
             </div>
             <footer className="pane-foot">
-              <span>Leak gate: 0 vault canaries · 0 &ge;4-digit spans</span>
+              <span>Gate: {current.unique_entities} vault canaries + 9 lexical checks</span>
               <span>Round-trip check: exact UTF-8</span>
             </footer>
           </article>
@@ -297,7 +315,7 @@ export function InspectorBody(props: InspectorStateProps) {
               </h2>
             </div>
             <div className="badge-row">
-              <span className="badge badge-red">
+              <span className="badge badge-navy">
                 Deterministic masking only · no model runs on visitor text
               </span>
               <span className="badge badge-warn">
@@ -306,15 +324,17 @@ export function InspectorBody(props: InspectorStateProps) {
             </div>
           </header>
 
-          <p className="muted" style={{ marginTop: '12px' }}>
+          <p className="muted mt-12">
             Enter synthetic sample text below (do not paste real personal data).{' '}
-            <span className="mono">POST /api/v1/custom/mask-preview</span> enforces a strict{' '}
+            <span className="mono">POST /api/v1/custom/mask-preview</span> enforces a{' '}
             <span className="mono" data-fact="corpus.custom_ceiling">
               2,048 bytes (2 KiB)
             </span>{' '}
-            ceiling in bounded RAM with <span className="mono">Cache-Control: no-store</span>,{' '}
-            <span className="mono">LimitCORE=0</span>, zero SQLite writes, and an ephemeral-keyed
-            HMAC ring only.
+            ceiling in RAM (<span className="mono">Cache-Control: no-store</span>,{' '}
+            <span className="mono">LimitCORE=0</span>, zero vault SQLite writes).{' '}
+            <strong>Scope caveat:</strong> rule-based US regexes + heuristic lexical checks achieved{' '}
+            <span className="mono">{oodNote}</span>; uncued names, spoken dates, and non-US
+            addresses are not caught without a statistical NER layer.
           </p>
 
           <div className="visitor-grid">
@@ -331,7 +351,7 @@ export function InspectorBody(props: InspectorStateProps) {
               />
               <div className="visitor-meta-row">
                 <span id="v-bytes">{byteLen.toLocaleString('en-US')} / 2,048 UTF-8 bytes</span>
-                <span>Browser storage: none · SQLite writes: 0</span>
+                <span>Browser storage: none · Vault SQLite bytes: 0</span>
               </div>
               <div className="btn-row">
                 <button
@@ -352,6 +372,15 @@ export function InspectorBody(props: InspectorStateProps) {
                 >
                   Load [SSN_01] escape sample
                 </button>
+                <button
+                  type="button"
+                  className="btn"
+                  id="v-sample-ood"
+                  disabled={!props.liveConnected}
+                  onClick={() => props.onLoadBlindspot?.()}
+                >
+                  Load OOD blind-spot sample
+                </button>
               </div>
             </div>
 
@@ -359,10 +388,7 @@ export function InspectorBody(props: InspectorStateProps) {
               <div className="mini-stage">
                 <div className="mini-stage-h">
                   <span>A · Masked text + bijective escaping</span>
-                  <span
-                    className={`badge ${props.visitorGateError ? 'badge-red' : 'badge-ok'}`}
-                    id="v-gate-badge"
-                  >
+                  <span className={gateBadgeClass} id="v-gate-badge">
                     {props.visitorGateBadge}
                   </span>
                 </div>
@@ -416,8 +442,8 @@ export function InspectorView(props: {
         visitorMasked={DEFAULT_VISITOR_MASKED}
         visitorRules={DEFAULT_VISITOR_RULES}
         visitorRestored={DEFAULT_VISITOR_RESTORED}
-        visitorGateBadge="Leak gate: 0 residual canaries"
-        visitorGateError={false}
+        visitorGateBadge={DEFAULT_GATE_BADGE}
+        visitorGateTone="neutral"
         visitorRtBadge="Round-trip: exact byte match"
       />
     </WorkbenchShell>
@@ -436,8 +462,8 @@ export function InspectorApp(props: {
   const [visitorMasked, setVisitorMasked] = useState(DEFAULT_VISITOR_MASKED);
   const [visitorRules, setVisitorRules] = useState(DEFAULT_VISITOR_RULES);
   const [visitorRestored, setVisitorRestored] = useState(DEFAULT_VISITOR_RESTORED);
-  const [visitorGateBadge, setVisitorGateBadge] = useState('Leak gate: 0 residual canaries');
-  const [visitorGateError, setVisitorGateError] = useState(false);
+  const [visitorGateBadge, setVisitorGateBadge] = useState(DEFAULT_GATE_BADGE);
+  const [visitorGateTone, setVisitorGateTone] = useState<GateBadgeTone>('neutral');
   const [visitorRtBadge, setVisitorRtBadge] = useState('Round-trip: exact byte match');
 
   async function handleRunLivePreset() {
@@ -456,7 +482,7 @@ export function InspectorApp(props: {
     const byteLen = new TextEncoder().encode(textToRun).length;
     if (byteLen > 2048) {
       setVisitorGateBadge('HTTP 413 · body_too_large');
-      setVisitorGateError(true);
+      setVisitorGateTone('error');
       setVisitorMasked('Refused before parsing: custom visitor input exceeds 2,048-byte ceiling.');
       setVisitorRules('Halted.');
       setVisitorRestored('Halted.');
@@ -465,8 +491,21 @@ export function InspectorApp(props: {
     }
     const res = await postJsonApi('/custom/mask-preview', { text: textToRun });
     if (res.status === 200) {
-      setVisitorGateBadge('Leak gate: 0 residual canaries');
-      setVisitorGateError(false);
+      const spans = Number(res.data.spans_masked ?? 0);
+      const vObj = (res.data.leak_gate_verdict as Record<string, unknown> | undefined) ?? {};
+      const canaries = Number(vObj.vault_canaries_checked ?? 0);
+      const rules = Number(vObj.residual_rules_checked ?? 9);
+      if (spans === 0 && textToRun.trim().length > 0) {
+        setVisitorGateBadge(
+          `0 spans matched · ${rules} lexical checks passed (uncued PII can leak — see Limits)`,
+        );
+        setVisitorGateTone('warn');
+      } else {
+        setVisitorGateBadge(
+          `Heuristic gate: ${canaries} vault + ${rules} lexical checks (${spans} masked; uncued prose not guaranteed)`,
+        );
+        setVisitorGateTone('neutral');
+      }
       setVisitorMasked(String(res.data.masked_text ?? ''));
       setVisitorRules(String(res.data.rules_template_masked ?? ''));
       setVisitorRestored(String(res.data.restored_rules_output ?? ''));
@@ -474,10 +513,15 @@ export function InspectorApp(props: {
         res.data.roundtrip_exact ? 'Round-trip: exact byte match' : 'Round-trip: MISMATCH',
       );
     } else {
-      setVisitorGateBadge(`HTTP ${res.status} · ${String(res.data.error ?? 'blocked')}`);
-      setVisitorGateError(true);
+      const ruleSuffix = res.data.residual_rule_id
+        ? ` (${String(res.data.residual_rule_id)})`
+        : '';
+      setVisitorGateBadge(`HTTP ${res.status} · ${String(res.data.error ?? 'blocked')}${ruleSuffix}`);
+      setVisitorGateTone('error');
+      setVisitorMasked('Blocked fail-closed before outbound rules step: 0 bytes forwarded.');
       setVisitorRules('Halted.');
       setVisitorRestored('Halted.');
+      setVisitorRtBadge('Halted (422)');
     }
   }
 
@@ -503,11 +547,15 @@ export function InspectorApp(props: {
           setVisitorText(SPOOF_SAMPLE);
           void runCustomText(SPOOF_SAMPLE);
         }}
+        onLoadBlindspot={() => {
+          setVisitorText(OOD_BLINDSPOT_SAMPLE);
+          void runCustomText(OOD_BLINDSPOT_SAMPLE);
+        }}
         visitorMasked={visitorMasked}
         visitorRules={visitorRules}
         visitorRestored={visitorRestored}
         visitorGateBadge={visitorGateBadge}
-        visitorGateError={visitorGateError}
+        visitorGateTone={visitorGateTone}
         visitorRtBadge={visitorRtBadge}
       />
     </WorkbenchShell>

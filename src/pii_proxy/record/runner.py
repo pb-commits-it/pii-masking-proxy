@@ -1,4 +1,4 @@
-"""Loopback-only masked preset recorder and deterministic sample runner (ADR 010 §3, D9)."""
+"""Loopback-only masked preset recorder and deterministic sample runner (D9)."""
 
 from __future__ import annotations
 
@@ -6,11 +6,15 @@ import datetime as dt
 import hashlib
 import ipaddress
 import json
+import sys
 import time
 import urllib.parse
 import urllib.request
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
+
+from fieldkit.host_guard import HostGuard, HostGuardConfig, load_host_guard_config
 
 from pii_proxy.corpus import generate_corpus
 from pii_proxy.engine import (
@@ -20,6 +24,35 @@ from pii_proxy.engine import (
     verify_input_roundtrip,
 )
 from pii_proxy.record.commitments import SYSTEM_PROMPT, verify_commitments_file
+
+_LOOPBACK_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+class HostGuardPausedError(RuntimeError):
+    """Raised when fieldkit.host_guard pauses or refuses loopback recording."""
+
+
+def build_recording_guard(
+    *,
+    guard_config: Path | None = None,
+    pause_file: Path | None = None,
+    min_mem_mib: int | None = None,
+    max_item_seconds: float = 120.0,
+) -> HostGuard:
+    cfg: HostGuardConfig = load_host_guard_config(guard_config)
+    if pause_file is not None or min_mem_mib is not None:
+        cfg = replace(
+            cfg,
+            enabled=True,
+            disabled_reason=None,
+            pause_signal_path=pause_file if pause_file is not None else cfg.pause_signal_path,
+            min_mem_available_bytes=(
+                min_mem_mib * 1024 * 1024
+                if min_mem_mib is not None
+                else cfg.min_mem_available_bytes
+            ),
+        )
+    return HostGuard.from_config(cfg, pre_window_margin_seconds=max_item_seconds)
 
 
 def _validate_loopback_endpoint(endpoint: str) -> str:
@@ -102,11 +135,22 @@ def record_presets_loopback(
     endpoint: str,
     out_dir: Path,
     commitments_path: Path,
+    guard_config: Path | None = None,
+    pause_file: Path | None = None,
+    min_mem_mib: int | None = None,
     engine_version: str = "llama-server-loopback",
     engine_build: str = "local-loopback",
 ) -> Path:
     """Mask + leak_gate all 24 presets BEFORE calling 127.0.0.1 /v1/chat/completions."""
     _validate_loopback_endpoint(endpoint)
+    guard = build_recording_guard(
+        guard_config=guard_config, pause_file=pause_file, min_mem_mib=min_mem_mib
+    )
+    if not guard.config.enabled:
+        print(f"note: {guard.status_message()}", file=sys.stderr)
+    reason0 = guard.check_boundary()
+    if reason0 is not None:
+        raise HostGuardPausedError(f"Host guard paused recording before start: {reason0}")
     commitments = verify_commitments_file(commitments_path)
     corpus = generate_corpus()
     model_cfg = commitments["model"]
@@ -119,6 +163,9 @@ def record_presets_loopback(
     t_wall_start = time.monotonic_ns()
 
     for order, preset in enumerate(corpus.presets):
+        reason = guard.check_boundary()
+        if reason is not None:
+            raise HostGuardPausedError(f"Host guard paused recording at {preset.doc_id}: {reason}")
         # Mandatory zero-PII boundary: mask & leak_gate BEFORE building wire request
         masked = mask_bytes(preset.raw_bytes)
         leak_gate(masked.masked_bytes, masked.vault)
@@ -141,7 +188,7 @@ def record_presets_loopback(
         t_mono0 = time.monotonic_ns()
         first_chunk_ns: int | None = None
         sse_buf = bytearray()
-        with urllib.request.urlopen(http_req, timeout=120) as resp:
+        with _LOOPBACK_OPENER.open(http_req, timeout=120) as resp:
             for line in resp:
                 if first_chunk_ns is None and line.strip():
                     first_chunk_ns = time.monotonic_ns()

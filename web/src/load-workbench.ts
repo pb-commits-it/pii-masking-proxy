@@ -28,6 +28,7 @@ export async function loadWorkbench(opts?: {
   subtleImpl?: SubtleCrypto;
   pins?: WorkbenchPins;
   probeLiveApi?: boolean;
+  allowUnpinnedForTest?: boolean;
 }): Promise<LoadedWorkbench> {
   const fetchFn = opts?.fetchFn ?? globalThis.fetch.bind(globalThis);
   const subtle = opts?.subtleImpl ?? globalThis.crypto.subtle;
@@ -54,6 +55,9 @@ export async function loadWorkbench(opts?: {
     }
     const dsBytes = new Uint8Array(await dsRes.arrayBuffer());
     const actualDsSha = await sha256HexBytes(dsBytes, subtle);
+    if (!pins.datasetSha256 && !opts?.allowUnpinnedForTest) {
+      throw new Error('Missing pinned workbench-dataset.v1.json SHA-256');
+    }
     if (pins.datasetSha256 && actualDsSha !== pins.datasetSha256) {
       throw new Error('workbench-dataset.v1.json SHA-256 mismatch');
     }
@@ -65,6 +69,9 @@ export async function loadWorkbench(opts?: {
     }
     const latestBytes = new Uint8Array(await latestRes.arrayBuffer());
     const actualLatestSha = await sha256HexBytes(latestBytes, subtle);
+    if (!pins.latestSha256 && !opts?.allowUnpinnedForTest) {
+      throw new Error('Missing pinned bundles/latest.json SHA-256');
+    }
     if (pins.latestSha256 && actualLatestSha !== pins.latestSha256) {
       throw new Error('bundles/latest.json SHA-256 mismatch');
     }

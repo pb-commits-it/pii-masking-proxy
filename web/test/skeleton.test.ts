@@ -7,7 +7,7 @@ import { renderScreenTitle } from '../src/prerender-entry.tsx';
 
 const rootDir = fileURLToPath(new URL('../..', import.meta.url));
 
-describe('slice 1 vendored design & skeleton', () => {
+describe('vendored design & skeleton', () => {
   it('verifies @field-kit/design VENDORED.json digests', () => {
     const vendored = JSON.parse(
       readFileSync(
@@ -18,7 +18,7 @@ describe('slice 1 vendored design & skeleton', () => {
       commit: string;
       entries: Array<{ path: string; sha256: string }>;
     };
-    expect(vendored.commit).toBe('4c93048830f04846f525746f1b6e765e60431bca');
+    expect(vendored.commit).toBe('a801186ea01253c7c939ae8b43dfba0ba7b5b558');
     for (const entry of vendored.entries) {
       const bytes = readFileSync(resolve(rootDir, entry.path));
       const actual = createHash('sha256').update(bytes).digest('hex');

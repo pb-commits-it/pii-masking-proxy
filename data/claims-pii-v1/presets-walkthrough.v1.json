@@ -1,6 +1,6 @@
 {
   "bundle": {
-    "bundle_sha256": "70f1d8a400c5d1474760f7d64ae2f0b650183e093e8916b36f231a52b203e4bf",
+    "bundle_sha256": "004b7cd210f7f216df4b60c41f76551ff1b46b28ca4eba506b355487d965adac",
     "label": "Sample data \u00b7 not a model run",
     "recorded": false,
     "schema": "field.example-run.v1"
@@ -1033,13 +1033,13 @@
         "prev_hash": "ddbcb0f8e541f359d566c1a37a3e246cae46f9b2e9316be4319e5678d891d839",
         "run_seq": 1,
         "seq": 2,
-        "summary": "0 vault canaries, 0 >=4-digit substrings, 0 residual hits in masked payload",
+        "summary": "0 vault canaries, 0 >=4-digit substrings, 0 lexical-sweep hits in masked payload",
         "ts_ms": 1766400000024
       },
       {
         "actor_role": "bundle_lookup",
-        "counts_json": "{\"bundle_sha256\":\"70f1d8a400c5d147\",\"preset_id\":\"P-04\"}",
-        "entry_hash": "d3371b4be112465ea4addc682b404fc38ca4e7880591b2b49e59645dbb208b2e",
+        "counts_json": "{\"bundle_sha256\":\"004b7cd210f7f216\",\"preset_id\":\"P-04\"}",
+        "entry_hash": "7e6aa411516fcf2dcda9b1d6869046d5eb2630c83815a68c2eaa5b0dbdd408cd",
         "event_kind": "sample_bundle_replayed",
         "payload_sha256": "8bdac4c1cfb6818dbcc08cae0bcb165d708c8992a291ab2741021a0e2ff9aa9f",
         "prev_hash": "d8de0b85d43a38ec51a322ca3788adc6a401023a04306cd6eae02f213d9feef9",
@@ -1051,10 +1051,10 @@
       {
         "actor_role": "proxy_restore",
         "counts_json": "{\"resolved_tokens\":7}",
-        "entry_hash": "af7909d06c35193114f28133dbf187414ea20c0e2a9f497c3632056f67c5e759",
+        "entry_hash": "bd90202901df31aae2be7acac90961e339a703f82a1ac9e18640db7527df2582",
         "event_kind": "outbound_restored",
         "payload_sha256": "97e67fe9bf9123cd7eee6c0d49f278463872e762066f8127ad25d73670de85b0",
-        "prev_hash": "d3371b4be112465ea4addc682b404fc38ca4e7880591b2b49e59645dbb208b2e",
+        "prev_hash": "7e6aa411516fcf2dcda9b1d6869046d5eb2630c83815a68c2eaa5b0dbdd408cd",
         "run_seq": 1,
         "seq": 4,
         "summary": "Resolved 7 / 7 outbound tokens; 0 unknown or altered placeholders",
@@ -1063,10 +1063,10 @@
       {
         "actor_role": "supervisor",
         "counts_json": "{\"revealed_spans\":10,\"run_seq\":1}",
-        "entry_hash": "4849bd9ee99e685ed2d5a799f63ee192277b032cb64d6bf08ff8e1c5b20c5e5c",
+        "entry_hash": "7df473b5f75ab3ac7b54b9def8fd57f7e2c81259e436797e832e8d7757738b2e",
         "event_kind": "vault_reveal_requested",
         "payload_sha256": "a6cf715225836d8651d01f5d75ce456e7cc302b75d2f26ecca936dfd45145744",
-        "prev_hash": "af7909d06c35193114f28133dbf187414ea20c0e2a9f497c3632056f67c5e759",
+        "prev_hash": "bd90202901df31aae2be7acac90961e339a703f82a1ac9e18640db7527df2582",
         "run_seq": 1,
         "seq": 5,
         "summary": "Sandbox supervisor revealed 9 synthetic preset vault tokens",
@@ -1074,11 +1074,11 @@
       },
       {
         "actor_role": "proxy_gate",
-        "counts_json": "{\"entity_class\":\"SSN\",\"preset_id\":\"CLM-FAULT-09\",\"rule_id\":\"RES_SSN_3_2_4_WRAP\"}",
-        "entry_hash": "1dea5cf6599885189fa11984596274b18fd181d00c293040991171739d91e8c2",
+        "counts_json": "{\"entity_class\":\"SSN\",\"preset_id\":\"CLM-FAULT-09\",\"rule_id\":\"LEX_SSN_GROUPED_3_2_4\"}",
+        "entry_hash": "4a6a0fbbb82a813ced616290a5d995dc36eb790c5afaf536138f2d538efef7cd",
         "event_kind": "outbound_leak_blocked",
-        "payload_sha256": "a0d6a49e4540159eda5da51f2e56272dfb272dc99e5a57f77c0f31ef26ba5b35",
-        "prev_hash": "4849bd9ee99e685ed2d5a799f63ee192277b032cb64d6bf08ff8e1c5b20c5e5c",
+        "payload_sha256": "344f4fcaa55f6e1bc368bdf5f2ed6fb194360081e508ae285fea429a58050dc8",
+        "prev_hash": "7df473b5f75ab3ac7b54b9def8fd57f7e2c81259e436797e832e8d7757738b2e",
         "run_seq": 2,
         "seq": 6,
         "summary": "BLOCKED (HTTP 422): unmasked SSN residual caught; 0 bytes crossed boundary",
@@ -1088,17 +1088,17 @@
     "leak_receipt": {
       "bytes_crossed_model_boundary": 0,
       "entity_class": "SSN",
-      "entry_hash": "1dea5cf6599885189fa11984596274b18fd181d00c293040991171739d91e8c2",
+      "entry_hash": "4a6a0fbbb82a813ced616290a5d995dc36eb790c5afaf536138f2d538efef7cd",
       "error_code": "outbound_leak_blocked",
       "http_status": 422,
       "masked_byte_offset": [
         118,
-        130
+        129
       ],
       "preset_id": "CLM-FAULT-09",
-      "prev_hash": "4849bd9ee99e685ed2d5a799f63ee192277b032cb64d6bf08ff8e1c5b20c5e5c",
+      "prev_hash": "7df473b5f75ab3ac7b54b9def8fd57f7e2c81259e436797e832e8d7757738b2e",
       "raw_identifier_logged": false,
-      "residual_rule_id": "RES_SSN_3_2_4_WRAP",
+      "residual_rule_id": "LEX_SSN_GROUPED_3_2_4",
       "schema": "pii_proxy.leak_receipt.v1",
       "seq": 6,
       "status": "blocked_fail_closed",

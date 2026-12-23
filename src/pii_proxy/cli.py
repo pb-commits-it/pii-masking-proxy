@@ -10,13 +10,16 @@ from typing import Any
 
 from pii_proxy import __version__
 from pii_proxy.corpus import (
+    DEFAULT_OOD_REPORT,
     evaluate_corpus_split,
+    evaluate_ood_and_negatives,
     generate_corpus,
     run_fault_injection_controls,
     validate_corpus_with_oracle,
 )
 from pii_proxy.record import (
     build_pre_replay_commitments,
+    build_recording_guard,
     export_bundle,
     record_presets_loopback,
     record_scripted_sample_run,
@@ -58,6 +61,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--report", type=Path, default=DEFAULT_BENCHMARK_REPORT)
     p_eval.add_argument("--write-report", action="store_true")
 
+    p_ood = sub.add_parser(
+        "eval-ood", help="Evaluate hand-written out-of-distribution & clean-negative suites"
+    )
+    p_ood.add_argument("--check", action="store_true")
+    p_ood.add_argument("--report", type=Path, default=DEFAULT_OOD_REPORT)
+    p_ood.add_argument("--write-report", action="store_true")
+
     p_comm = sub.add_parser("commitments", help="Build or verify commitments/pre-replay.json")
     p_comm.add_argument("--check", action="store_true")
     p_comm.add_argument("--path", type=Path, default=DEFAULT_COMMITMENTS_PATH)
@@ -68,6 +78,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_rec.add_argument("--endpoint", help="Loopback URL http://127.0.0.1:8080/v1/chat/completions")
     p_rec.add_argument("--scripted-sample", action="store_true")
     p_rec.add_argument("--commitments", type=Path, default=DEFAULT_COMMITMENTS_PATH)
+    p_rec.add_argument("--guard-config", type=Path, default=None)
+    p_rec.add_argument("--pause-file", type=Path, default=None)
+    p_rec.add_argument("--min-mem-mib", type=int, default=None)
+
+    p_guard = sub.add_parser("guard", help="Inspect optional local host-guard configuration")
+    p_guard.add_argument("--check-only", action="store_true")
+    p_guard.add_argument("--guard-config", type=Path, default=None)
+    p_guard.add_argument("--pause-file", type=Path, default=None)
+    p_guard.add_argument("--min-mem-mib", type=int, default=None)
 
     p_exp = sub.add_parser("export", help="Export allowlisted llm.chat.v1 bundle")
     p_exp.add_argument("--raw-dir", type=Path, required=True)
@@ -135,6 +154,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if ns.command == "eval":
         return _cmd_eval(ns)
+    if ns.command == "eval-ood":
+        ood_rep = evaluate_ood_and_negatives()
+        if ns.write_report:
+            _write_canonical_json(ns.report, ood_rep)
+        if ns.check:
+            if not ns.report.is_file():
+                raise SystemExit(f"Missing OOD report: {ns.report}")
+            expected = json.loads(ns.report.read_text(encoding="utf-8"))
+            if expected.get("report_sha256") != ood_rep["report_sha256"]:
+                raise SystemExit("OOD evaluation report SHA-256 mismatch")
+        print(json.dumps(ood_rep, sort_keys=True))
+        return 0
     if ns.command == "commitments":
         doc = build_pre_replay_commitments()
         if ns.write:
@@ -143,12 +174,35 @@ def main(argv: Sequence[str] | None = None) -> int:
             verify_commitments_file(ns.path)
         print(json.dumps(doc, sort_keys=True))
         return 0
+    if ns.command == "guard":
+        guard = build_recording_guard(
+            guard_config=ns.guard_config,
+            pause_file=ns.pause_file,
+            min_mem_mib=ns.min_mem_mib,
+        )
+        reason = guard.check_boundary()
+        print(
+            json.dumps(
+                {
+                    "enabled": guard.config.enabled,
+                    "status": guard.status_message(),
+                    "pause_reason": reason,
+                },
+                sort_keys=True,
+            )
+        )
+        return 0 if reason is None else 1
     if ns.command == "record":
         if ns.scripted_sample:
             out = record_scripted_sample_run(out_dir=ns.out_dir, commitments_path=ns.commitments)
         elif ns.endpoint:
             out = record_presets_loopback(
-                endpoint=ns.endpoint, out_dir=ns.out_dir, commitments_path=ns.commitments
+                endpoint=ns.endpoint,
+                out_dir=ns.out_dir,
+                commitments_path=ns.commitments,
+                guard_config=ns.guard_config,
+                pause_file=ns.pause_file,
+                min_mem_mib=ns.min_mem_mib,
             )
         else:
             raise SystemExit("Pass --endpoint http://127.0.0.1:... or --scripted-sample")

@@ -67,6 +67,7 @@ _PERSON_STOPWORDS: frozenset[str] = frozenset(
         "memorial",
         "mitigation",
         "mutual",
+        "name",
         "national",
         "north",
         "notice",

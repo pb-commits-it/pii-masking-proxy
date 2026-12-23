@@ -49,6 +49,81 @@ export interface BenchmarkReport {
   >;
   deterministic_core_sha256: string;
   latency_ms: { p50: number; p95: number; p99: number; note: string };
+  recall_in_distribution_rule_of_three_95_lower?: {
+    span_level: number;
+    document_level: number;
+  };
+}
+
+export interface OodCategorySummary {
+  items: number;
+  fully_masked: number;
+  gate_blocked: number;
+  leaked: number;
+  targets: number;
+  targets_masked: number;
+}
+
+export interface OodEvalReport {
+  schema: string;
+  report_sha256: string;
+  ood: {
+    items_total: number;
+    targets_total: number;
+    targets_masked: number;
+    target_recall: { point: number; ci95_wilson: [number, number] };
+    fully_masked_items: number;
+    fully_masked_rate: { point: number; ci95_wilson: [number, number] };
+    unmasked_items: number;
+    gate_caught_among_unmasked: number;
+    gate_blocked_items_total: number;
+    leaked_items: number;
+    leaked_targets: number;
+    boundary_leak_rate: { point: number; ci95_wilson: [number, number] };
+    roundtrip_exact_items: number;
+    pattern_narrowing_mutations: {
+      trials: number;
+      caught_by_independent_gate: number;
+      catch_rate: number;
+    };
+    by_category: Record<string, OodCategorySummary>;
+  };
+  clean_negatives: {
+    in_sample_author_written?: boolean;
+    items_total: number;
+    overmasked_items: number;
+    overmask_rate: { point: number; ci95_wilson: [number, number] };
+    false_blocked_items: number;
+    false_block_rate: { point: number; ci95_wilson: [number, number] };
+    synthetic_invoice_stress: {
+      in_sample_templates?: boolean;
+      trials_per_width: number;
+      total_trials?: number;
+      invoice_overmasked_total?: number;
+      invoice_9digit_false_blocks: number;
+      invoice_9digit_false_block_rate: number;
+      invoice_10digit_false_blocks: number;
+      invoice_10digit_false_block_rate: number;
+    };
+    untuned_homonym_probes?: {
+      items_total: number;
+      overmasked_items: number;
+      overmask_rate: { point: number; ci95_wilson: [number, number] };
+      false_blocked_items: number;
+      false_block_rate: { point: number; ci95_wilson: [number, number] };
+      affected_items: number;
+      affected_rate: { point: number; ci95_wilson: [number, number] };
+      random_digit_trials: {
+        trials_per_width: number;
+        total_trials: number;
+        homonym_9digit_false_blocks: number;
+        homonym_9digit_false_block_rate: number;
+        homonym_10digit_false_blocks: number;
+        homonym_10digit_false_block_rate: number;
+        homonym_overmasked_total: number;
+      };
+    };
+  };
 }
 
 export interface EntityClassMeta {
@@ -126,6 +201,7 @@ export interface WorkbenchDataset {
     label: string;
   };
   benchmark: BenchmarkReport;
+  ood_eval?: OodEvalReport;
   entity_classes: EntityClassMeta[];
   strata: StratumSpec[];
   presets: PresetWalkthroughItem[];

@@ -88,111 +88,184 @@ export function WeatherglassMarkSvg(props: { size?: number }) {
 }
 
 export function SplitTrustDiagramSvg(props: { recorded: boolean }) {
-  const modeLine = props.recorded
-    ? '(field.recorded-run.v1)'
-    : '(sample · example-run.v1)';
+  const modeLine = props.recorded ? '(recorded-run.v1)' : '(example-run.v1)';
   return (
-    <svg
-      className="diagram-svg"
-      viewBox="0 0 620 356"
-      width="620"
-      height="356"
-      role="img"
-      aria-labelledby="ov-svg-t ov-svg-d"
-    >
-      <title id="ov-svg-t">Split trust-boundary flow around the model call</title>
-      <desc id="ov-svg-d">
-        Raw claim text is tokenized inside Weatherglass Mutual&apos;s sandbox trust zone,
-        checked by the fail-closed outbound leak gate before crossing the boundary, and
-        restored byte-for-byte on return.
-      </desc>
-      <rect width="620" height="356" fill="#f5f6f8" />
-      <rect x="10" y="10" width="356" height="336" fill="#ffffff" stroke="#1f3354" stroke-width="1.8" />
-      <text x="22" y="31" font-family="Martian Mono, monospace" font-size="10" font-weight="600" fill="#1f3354">
-        TRUST ZONE · WEATHERGLASS SANDBOX
-      </text>
-      <rect x="22" y="44" width="332" height="58" fill="#fdf2f0" stroke="#b8402f" stroke-width="1.5" />
-      <text x="32" y="63" font-family="Instrument Sans, sans-serif" font-size="12" font-weight="700" fill="#962d1e">
-        1. Raw Claim Intake (PII stays inside)
-      </text>
-      <text x="32" y="81" font-family="Martian Mono, monospace" font-size="10.5" fill="#111315">
-        &quot;Claimant Elena V. Marlowe, SSN 384-00-9182,
-      </text>
-      <text x="32" y="95" font-family="Martian Mono, monospace" font-size="10.5" fill="#111315">
-        {' '}claim WGM-CLM-2026-08419, ABA 075000022...&quot;
-      </text>
-      <path d="M188 102 V120" stroke="#1f3354" stroke-width="1.8" />
-      <rect x="22" y="122" width="332" height="62" fill="#e6ebf1" stroke="#1f3354" stroke-width="1.6" />
-      <text x="32" y="141" font-family="Instrument Sans, sans-serif" font-size="12" font-weight="700" fill="#1f3354">
-        2. RE2 Tokenizer + Bijective Vault
-      </text>
-      <text x="32" y="159" font-family="Martian Mono, monospace" font-size="10" fill="#1f3354">
-        [PER_01] [SSN_01] [CLM_01] [BANK_01] · [\SSN_01] esc
-      </text>
-      <text x="32" y="174" font-family="Martian Mono, monospace" font-size="10" fill="#42526b">
-        Preset: SQLite WAL vault · Visitor: &lt;=2 KiB RAM only
-      </text>
-      <path d="M188 184 V202" stroke="#b8402f" stroke-width="2" />
-      <rect x="22" y="204" width="332" height="54" fill="#ffffff" stroke="#b8402f" stroke-width="2" />
-      <text x="32" y="223" font-family="Instrument Sans, sans-serif" font-size="12" font-weight="700" fill="#962d1e">
-        3. Fail-Closed Outbound Leak Gate
-      </text>
-      <text x="32" y="240" font-family="Martian Mono, monospace" font-size="10" fill="#111315">
-        0 canaries + 0 &gt;=4-digit spans; else HTTP 422 BLOCK
-      </text>
-      <rect x="22" y="274" width="332" height="58" fill="#eaf3ee" stroke="#184d38" stroke-width="1.6" />
-      <text x="32" y="293" font-family="Instrument Sans, sans-serif" font-size="12" font-weight="700" fill="#184d38">
-        5. Exact Byte Restoration + Audit Chain
-      </text>
-      <text x="32" y="310" font-family="Martian Mono, monospace" font-size="10" fill="#111315">
-        SHA-256 round-trip verified · chained receipt #seq
-      </text>
-      <text x="32" y="324" font-family="Martian Mono, monospace" font-size="10" fill="#184d38">
-        unknown/altered outbound token -&gt; fail closed
-      </text>
-      <line x1="378" y1="10" x2="378" y2="346" stroke="#b8402f" stroke-width="3" stroke-dasharray="8 4" />
-      <rect x="390" y="10" width="220" height="336" fill="#1f3354" stroke="#1f3354" stroke-width="1.8" />
-      <text x="402" y="31" font-family="Martian Mono, monospace" font-size="9.5" font-weight="600" fill="#c9d2dc">
-        MODEL BOUNDARY
-      </text>
-      <rect x="402" y="54" width="196" height="106" fill="#15243d" stroke="#c9d2dc" stroke-width="1.3" />
-      <text x="412" y="74" font-family="Instrument Sans, sans-serif" font-size="12" font-weight="700" fill="#ffffff">
-        Outbound Masked Payload
-      </text>
-      <text x="412" y="94" font-family="Martian Mono, monospace" font-size="10" fill="#e6ebf1">
-        &quot;Claimant [PER_01],
-      </text>
-      <text x="412" y="109" font-family="Martian Mono, monospace" font-size="10" fill="#e6ebf1">
-        {' '}SSN [SSN_01], claim
-      </text>
-      <text x="412" y="124" font-family="Martian Mono, monospace" font-size="10" fill="#e6ebf1">
-        {' '}[CLM_01], [BANK_01]&quot;
-      </text>
-      <text x="412" y="145" font-family="Martian Mono, monospace" font-size="9.5" fill="#f2c12e">
-        0 raw identifiers visible
-      </text>
-      <path d="M500 160 V188" stroke="#c9d2dc" stroke-width="1.8" />
-      <rect x="402" y="190" width="196" height="132" fill="#ffffff" stroke="#c9d2dc" stroke-width="1.5" />
-      <text x="412" y="210" font-family="Instrument Sans, sans-serif" font-size="12" font-weight="700" fill="#1f3354">
-        4. Outbound Transform
-      </text>
-      <text x="412" y="229" font-family="Instrument Sans, sans-serif" font-size="11.5" fill="#111315">
-        Presets: Qwen3-8B profile
-      </text>
-      <text x="412" y="244" font-family="Martian Mono, monospace" font-size="9.5" fill="#42526b">
-        {modeLine}
-      </text>
-      <text x="412" y="266" font-family="Instrument Sans, sans-serif" font-size="11.5" fill="#111315">
-        Visitor text: deterministic
-      </text>
-      <text x="412" y="281" font-family="Martian Mono, monospace" font-size="10" fill="#962d1e">
-        claim rules · NO MODEL
-      </text>
-      <text x="412" y="306" font-family="Martian Mono, monospace" font-size="10" fill="#1f3354">
-        emits [PER_01] [CLM_01]...
-      </text>
-      <path d="M354 226 H400" stroke="#b8402f" stroke-width="2.2" />
-      <path d="M402 303 H356" stroke="#184d38" stroke-width="2.2" />
-    </svg>
+    <>
+      <svg
+        className="diagram-svg"
+        viewBox="0 0 650 356"
+        width="650"
+        height="356"
+        role="img"
+        aria-labelledby="ov-svg-t ov-svg-d"
+      >
+        <title id="ov-svg-t">Split trust-boundary flow around the model call</title>
+        <desc id="ov-svg-d">
+          Raw claim text is tokenized inside Weatherglass Mutual&apos;s sandbox trust zone,
+          checked by the fail-closed outbound leak gate before crossing the boundary, and
+          restored byte-for-byte on return.
+        </desc>
+        <rect width="650" height="356" className="svg-bg" />
+        <rect x="10" y="10" width="374" height="336" className="svg-card" stroke-width="1.8" />
+        <text
+          x="22"
+          y="31"
+          font-family="Martian Mono, monospace"
+          font-size="10"
+          font-weight="600"
+          className="svg-ink"
+        >
+          TRUST ZONE · WEATHERGLASS SANDBOX
+        </text>
+        <rect x="22" y="44" width="350" height="58" className="svg-red" stroke-width="1.5" />
+        <text
+          x="32"
+          y="63"
+          font-family="Instrument Sans, sans-serif"
+          font-size="12"
+          font-weight="700"
+          className="svg-red-ink"
+        >
+          1. Raw Claim Intake (PII stays inside)
+        </text>
+        <text x="32" y="81" font-family="Martian Mono, monospace" font-size="9.8" className="svg-text">
+          &quot;Claimant Elena V. Marlowe, SSN 384-00-9182,
+        </text>
+        <text x="32" y="95" font-family="Martian Mono, monospace" font-size="9.8" className="svg-text">
+          {' '}claim WGM-CLM-2026-08419, ABA 075000022&quot;
+        </text>
+        <path d="M196 102 V120" className="svg-line" stroke-width="1.8" />
+        <rect x="22" y="122" width="350" height="62" className="svg-soft" stroke-width="1.6" />
+        <text
+          x="32"
+          y="141"
+          font-family="Instrument Sans, sans-serif"
+          font-size="12"
+          font-weight="700"
+          className="svg-ink"
+        >
+          2. RE2 Tokenizer + Bijective Vault
+        </text>
+        <text x="32" y="159" font-family="Martian Mono, monospace" font-size="9.5" className="svg-ink">
+          [PER_01] [SSN_01] [CLM_01] · [\SSN_01] escaped
+        </text>
+        <text x="32" y="174" font-family="Martian Mono, monospace" font-size="9.5" className="svg-muted">
+          Preset: SQLite WAL · Visitor: &lt;=2 KiB RAM
+        </text>
+        <path d="M196 184 V202" className="svg-line-red" stroke-width="2" />
+        <rect x="22" y="204" width="350" height="54" className="svg-card-red" stroke-width="2" />
+        <text
+          x="32"
+          y="223"
+          font-family="Instrument Sans, sans-serif"
+          font-size="12"
+          font-weight="700"
+          className="svg-red-ink"
+        >
+          3. Vault Canary + Lexical Leak Gate
+        </text>
+        <text x="32" y="240" font-family="Martian Mono, monospace" font-size="9.5" className="svg-text">
+          canaries + lexical sweep -&gt; HTTP 422 on hit
+        </text>
+        <rect x="22" y="274" width="350" height="58" className="svg-ok" stroke-width="1.6" />
+        <text
+          x="32"
+          y="293"
+          font-family="Instrument Sans, sans-serif"
+          font-size="12"
+          font-weight="700"
+          className="svg-ok-ink"
+        >
+          5. Exact Byte Restore + Keyed Audit Chain
+        </text>
+        <text x="32" y="310" font-family="Martian Mono, monospace" font-size="9.5" className="svg-text">
+          SHA-256 round-trip + HMAC chain verified
+        </text>
+        <text x="32" y="324" font-family="Martian Mono, monospace" font-size="9.5" className="svg-ok-ink">
+          unknown token -&gt; HTTP 422 fail closed
+        </text>
+        <line
+          x1="398"
+          y1="10"
+          x2="398"
+          y2="346"
+          className="svg-line-red"
+          stroke-width="3"
+          stroke-dasharray="8 4"
+        />
+        <rect x="410" y="10" width="230" height="336" fill="#1f3354" stroke="#5a77a3" stroke-width="1.8" />
+        <text x="422" y="31" font-family="Martian Mono, monospace" font-size="9.5" font-weight="600" fill="#c9d2dc">
+          MODEL BOUNDARY
+        </text>
+        <rect x="422" y="54" width="206" height="106" fill="#15243d" stroke="#c9d2dc" stroke-width="1.3" />
+        <text x="432" y="74" font-family="Instrument Sans, sans-serif" font-size="12" font-weight="700" fill="#ffffff">
+          Outbound Masked Payload
+        </text>
+        <text x="432" y="94" font-family="Martian Mono, monospace" font-size="9.5" fill="#e6ebf1">
+          &quot;Claimant [PER_01],
+        </text>
+        <text x="432" y="109" font-family="Martian Mono, monospace" font-size="9.5" fill="#e6ebf1">
+          {' '}SSN [SSN_01], claim
+        </text>
+        <text x="432" y="124" font-family="Martian Mono, monospace" font-size="9.5" fill="#e6ebf1">
+          {' '}[CLM_01], [BANK_01]&quot;
+        </text>
+        <text x="432" y="145" font-family="Martian Mono, monospace" font-size="9.5" fill="#f2c12e">
+          only [TYPE_NN] tokens cross
+        </text>
+        <path d="M525 160 V188" stroke="#c9d2dc" stroke-width="1.8" />
+        <rect x="422" y="190" width="206" height="132" className="svg-card" stroke-width="1.5" />
+        <text
+          x="432"
+          y="210"
+          font-family="Instrument Sans, sans-serif"
+          font-size="12"
+          font-weight="700"
+          className="svg-ink"
+        >
+          4. Outbound Transform
+        </text>
+        <text x="432" y="229" font-family="Instrument Sans, sans-serif" font-size="11.5" className="svg-text">
+          Presets: Qwen3-8B profile
+        </text>
+        <text x="432" y="244" font-family="Martian Mono, monospace" font-size="9.5" className="svg-muted">
+          {modeLine}
+        </text>
+        <text x="432" y="266" font-family="Instrument Sans, sans-serif" font-size="11.5" className="svg-text">
+          Visitor text: deterministic
+        </text>
+        <text x="432" y="281" font-family="Martian Mono, monospace" font-size="9.5" className="svg-red-ink">
+          claim rules · NO MODEL
+        </text>
+        <text x="432" y="306" font-family="Martian Mono, monospace" font-size="9.5" className="svg-ink">
+          emits [PER_01] [CLM_01]
+        </text>
+        <path d="M372 226 H420" className="svg-line-red" stroke-width="2.2" />
+        <path d="M422 303 H374" className="svg-line-ok" stroke-width="2.2" />
+      </svg>
+
+      <ol className="diagram-mobile-steps" aria-label="Split trust-boundary flow">
+        <li className="diagram-step-row">
+          <strong>1. Raw Claim Intake (Trust Zone)</strong>
+          <span className="mono">PII stays inside sandbox; visitor text capped &le; 2 KiB RAM.</span>
+        </li>
+        <li className="diagram-step-row">
+          <strong>2. RE2 Tokenizer + Bijective Escaping</strong>
+          <span className="mono">[PER_01] [SSN_01] [CLM_01] · literal [SSN_01] -&gt; [\SSN_01]</span>
+        </li>
+        <li className="diagram-step-row is-boundary">
+          <strong>3. Vault Canary + Lexical Leak Gate</strong>
+          <span className="mono">Scans unescaped payload; blocks structured hits (HTTP 422).</span>
+        </li>
+        <li className="diagram-step-row is-boundary">
+          <strong>4. Outbound Transform (Model Boundary)</strong>
+          <span className="mono">Presets: {modeLine} · Visitor: rules only (no model).</span>
+        </li>
+        <li className="diagram-step-row">
+          <strong>5. Byte-Exact Restore + Keyed Audit</strong>
+          <span className="mono">SHA-256 round-trip verified; unknown tokens fail closed.</span>
+        </li>
+      </ol>
+    </>
   );
 }

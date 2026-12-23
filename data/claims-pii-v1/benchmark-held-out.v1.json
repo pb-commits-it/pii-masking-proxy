@@ -306,12 +306,13 @@
   },
   "corpus_manifest_sha256": "9862bcec4b10179d46d9bf4cf1bcdee1944cdcbb6bf2ec046a764607ba436261",
   "denominator": 400,
-  "deterministic_core_sha256": "78b5ce6dd6a688bff5a20ce9a72257869c33d2a03206460b0c969fc47295a4bb",
+  "deterministic_core_sha256": "ef94d0a8f0ab04bfef21c7db1764662c15f1a41c50debf41cd0e965583c8d764",
   "fault_injection_controls": {
     "catch_rate": 1.0,
     "caught": 9,
     "total": 9
   },
+  "gold_spans_total": 4075,
   "input_roundtrip_exact_count": 400,
   "input_roundtrip_rate": {
     "ci95_wilson": [
@@ -321,10 +322,10 @@
     "point": 1.0
   },
   "latency_ms": {
-    "note": "Measured single-worker CPU google-re2 mask + leak_gate + rules + restore latency",
-    "p50": 0.9415,
-    "p95": 1.1067,
-    "p99": 1.1675
+    "note": "Host-dependent single-worker CPU google-re2 mask + lexical leak_gate + rules + restore wall time over 400 claims (excluded from deterministic_core_sha256)",
+    "p50": 12.7066,
+    "p95": 34.5455,
+    "p99": 42.5625
   },
   "method": "claims.pii-masking.v1",
   "micro": {
@@ -355,6 +356,7 @@
   },
   "outbound_leak_blocked_documents": 0,
   "outbound_leak_count": 0,
+  "outbound_leak_documents": 0,
   "outbound_leak_rate": {
     "ci95_wilson": [
       0.0,
@@ -362,8 +364,14 @@
     ],
     "point": 0.0
   },
+  "outbound_leak_spans": 0,
+  "recall_in_distribution_rule_of_three_95_lower": {
+    "document_level": 0.9925,
+    "span_level": 0.999264
+  },
   "rules_restoration_exact_count": 400,
   "schema": "claims.pii-benchmark.v1",
+  "scope_note": "In-distribution synthetic regression suite (generator and RE2 rules share one specification; see data/eval/ood-eval-report.v1.json for out-of-distribution recall).",
   "split": "held-out",
   "zero_leak_documents": 400,
   "zero_leak_rate": {

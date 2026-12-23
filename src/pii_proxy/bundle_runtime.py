@@ -61,16 +61,23 @@ def load_bundle_index(bundles_dir: Path | None) -> tuple[dict[str, CorpusDocumen
 
 
 def resolve_safe_web_file(web_dir: Path, rel_path: str) -> tuple[bytes, str] | None:
-    root = web_dir.resolve()
-    clean = rel_path.strip("/")
-    if not clean:
-        clean = "overview.html"
-    candidate = (root / clean).resolve()
-    if not candidate.is_relative_to(root) or candidate.is_symlink() or not candidate.is_file():
+    if "\x00" in rel_path:
+        return None
+    try:
+        root = web_dir.resolve()
+        clean = rel_path.strip("/")
+        if not clean:
+            clean = "overview.html"
+        raw_candidate = root / clean
+        candidate = raw_candidate.resolve()
+        if not candidate.is_relative_to(root) or not candidate.is_file():
+            return None
+        data = candidate.read_bytes()
+    except (ValueError, OSError):
         return None
     mime, _ = mimetypes.guess_type(candidate.name)
     if candidate.suffix == ".sse":
         mime = "text/event-stream"
     elif candidate.suffix == ".woff2":
         mime = "font/woff2"
-    return candidate.read_bytes(), mime or "application/octet-stream"
+    return data, mime or "application/octet-stream"

@@ -5,10 +5,15 @@ import { InspectorApp } from './pages/InspectorApp.tsx';
 import { MethodView } from './pages/MethodApp.tsx';
 import { OverviewApp } from './pages/OverviewApp.tsx';
 import './styles/workbench.css';
+import { readInitialTheme, syncThemeChoice } from './theme.ts';
 import type { ScreenKey } from './types.ts';
 
 async function bootstrap(): Promise<void> {
   if (typeof document === 'undefined') return;
+  const initialTheme = readInitialTheme();
+  if (initialTheme === 'light' || initialTheme === 'dark') {
+    document.documentElement.dataset.theme = initialTheme;
+  }
   const root = document.getElementById('app');
   if (!root || !globalThis.crypto?.subtle) {
     return;
@@ -39,6 +44,9 @@ async function bootstrap(): Promise<void> {
     mount(<MethodView {...props} />, root);
   } else {
     mount(<OverviewApp {...props} />, root);
+  }
+  if (initialTheme === 'light' || initialTheme === 'dark') {
+    syncThemeChoice(initialTheme, false);
   }
 }
 

@@ -1,4 +1,4 @@
-"""Slice 3 synthetic corpus (claims-pii-v1), oracle, fault controls, and 400-claim benchmark."""
+"""Synthetic corpus (claims-pii-v1), oracle, fault controls, and 400-claim benchmark tests."""
 
 from __future__ import annotations
 
@@ -9,6 +9,9 @@ from pii_proxy.corpus import (
     PUBLIC_SEED_INT,
     PUBLIC_SEED_NAME,
     STRATA_SPEC,
+    CorpusDocument,
+    GeneratedCorpus,
+    GoldSpan,
     evaluate_corpus_split,
     generate_corpus,
     run_fault_injection_controls,
@@ -46,8 +49,32 @@ def test_independent_oracle_and_split_disjointness() -> None:
     assert receipt["split_disjoint"] is True
     assert receipt["template_families_disjoint"] is True
 
-    # Mutating a single byte offset in a copy must fail the oracle
-    tampered = generate_corpus(tamper_first_span_for_test=True)
+    # Mutating a single byte offset in a copy inside tests/ must fail the oracle
+    first = corpus.held_out[0]
+    bad_span = GoldSpan(
+        entity_class=first.gold_spans[0].entity_class,
+        start_byte=first.gold_spans[0].start_byte + 1,
+        end_byte=first.gold_spans[0].end_byte,
+        surface_utf8=first.gold_spans[0].surface_utf8,
+        pool_key=first.gold_spans[0].pool_key,
+    )
+    tampered_doc = CorpusDocument(
+        doc_id=first.doc_id,
+        split=first.split,
+        stratum=first.stratum,
+        stratum_label=first.stratum_label,
+        title=first.title,
+        template_family=first.template_family,
+        raw_bytes=first.raw_bytes,
+        raw_sha256=first.raw_sha256,
+        gold_spans=(bad_span, *first.gold_spans[1:]),
+    )
+    tampered = GeneratedCorpus(
+        development=corpus.development,
+        held_out=(tampered_doc, *corpus.held_out[1:]),
+        presets=corpus.presets,
+        manifest=corpus.manifest,
+    )
     with pytest.raises(ValueError, match="oracle"):
         validate_corpus_with_oracle(tampered)
 

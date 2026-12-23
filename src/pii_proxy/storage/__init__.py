@@ -5,6 +5,7 @@ from __future__ import annotations
 from pii_proxy.storage.custom_ring import CustomHmacRing, CustomRingCapacityError
 from pii_proxy.storage.preset_db import (
     GENESIS_HASH,
+    AuditChainIntegrityError,
     PresetStore,
     build_session_authority,
     compute_audit_entry_hash,
@@ -22,6 +23,7 @@ from pii_proxy.storage.preset_ops import (
 
 __all__ = [
     "GENESIS_HASH",
+    "AuditChainIntegrityError",
     "CustomHmacRing",
     "CustomRingCapacityError",
     "PresetStore",

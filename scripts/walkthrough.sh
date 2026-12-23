@@ -1,8 +1,8 @@
 #!/bin/sh
-# One-command local loopback sandbox for pii-masking-proxy on 127.0.0.1:8706 (ADR 010).
+# One-command local loopback sandbox for pii-masking-proxy on 127.0.0.1:8706.
 # Creates a disposable temporary state directory and cleans everything on exit.
 set -eu
-export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/Library/Frameworks/Python.framework/Versions/3.13/bin"
+export PATH="$PATH:$HOME/.local/bin"
 
 check_mode=0
 if [ "${1:-}" = "--check" ]; then
@@ -11,6 +11,25 @@ fi
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
+if [ -d .toolchain/python ]; then
+  export UV_PYTHON_INSTALL_DIR="$root/.toolchain/python"
+fi
+if [ -z "${UV_PYTHON:-}" ]; then
+  if [ -n "${FIELD_PYTHON:-}" ]; then
+    case "$(uname -s)-$(uname -m)" in
+      Darwin-arm64) tc_py="$root/.toolchain/python/cpython-${FIELD_PYTHON}-macos-aarch64-none/bin/python3" ;;
+      Linux-x86_64) tc_py="$root/.toolchain/python/cpython-${FIELD_PYTHON}-linux-x86_64-gnu/bin/python3" ;;
+      *) tc_py="" ;;
+    esac
+    if [ -n "$tc_py" ] && [ -x "$tc_py" ]; then
+      export UV_PYTHON="$tc_py"
+    else
+      export UV_PYTHON="$FIELD_PYTHON"
+    fi
+  elif [ -x "$root/.venv/bin/python" ]; then
+    export UV_PYTHON="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$root/.venv/bin/python")"
+  fi
+fi
 
 if [ ! -x .venv/bin/python ]; then
   uv sync --locked -q
@@ -28,7 +47,7 @@ fi
 built_dist=0
 if [ ! -f dist/overview.html ]; then
   if [ ! -d node_modules ]; then
-    npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+    npm ci --include=dev --ignore-scripts --no-audit --no-fund >/dev/null
   fi
   npm run --silent build >/dev/null
   built_dist=1
@@ -71,12 +90,13 @@ import urllib.request
 
 port = int(sys.argv[1])
 state_dir = pathlib.Path(sys.argv[2])
-base = f"http://localhost:{port}"
-origin = base
+base = f"http://127.0.0.1:{port}"
+origin = f"http://localhost:{port}"
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-for _ in range(50):
+for _ in range(250):
     try:
-        with urllib.request.urlopen(f"{base}/healthz", timeout=1) as r:
+        with opener.open(f"{base}/healthz", timeout=1) as r:
             if r.status == 200:
                 break
     except Exception:
@@ -84,11 +104,11 @@ for _ in range(50):
 else:
     raise SystemExit("walkthrough server failed to become healthy")
 
-with urllib.request.urlopen(f"{base}/claims/pii-masking-proxy/overview.html", timeout=5) as r_html:
+with opener.open(f"{base}/claims/pii-masking-proxy/overview.html", timeout=5) as r_html:
     html_body = r_html.read().decode("utf-8")
     assert r_html.status == 200 and "Weatherglass Mutual" in html_body
 
-with urllib.request.urlopen(f"{base}/claims/pii-masking-proxy/api/v1/state", timeout=5) as r_st:
+with opener.open(f"{base}/claims/pii-masking-proxy/api/v1/state", timeout=5) as r_st:
     assert r_st.headers.get("Set-Cookie") is None
     st_doc = json.loads(r_st.read().decode("utf-8"))
     assert st_doc["live_sandbox"] is True
@@ -99,7 +119,7 @@ req_b = urllib.request.Request(
     headers={"Content-Type": "application/json", "Origin": origin},
     method="POST",
 )
-with urllib.request.urlopen(req_b, timeout=5) as r_b:
+with opener.open(req_b, timeout=5) as r_b:
     assert r_b.headers.get("Cache-Control") == "no-store"
     b_doc = json.loads(r_b.read().decode("utf-8"))
     assert b_doc["roundtrip_exact"] is True
@@ -117,7 +137,7 @@ req_a = urllib.request.Request(
     headers=headers_a,
     method="POST",
 )
-with urllib.request.urlopen(req_a, timeout=5) as r_a:
+with opener.open(req_a, timeout=5) as r_a:
     a_doc = json.loads(r_a.read().decode("utf-8"))
     assert a_doc["roundtrip_exact"] is True
 

@@ -1,5 +1,5 @@
 [Unit]
-Description=Field Project 06 PII Masking Proxy (Weatherglass Mutual demo)
+Description=Weatherglass Mutual PII Masking Proxy Demo
 Requires=field-pii-masking-proxy.socket
 After=field-pii-masking-proxy.socket
 

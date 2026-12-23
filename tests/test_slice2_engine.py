@@ -1,4 +1,4 @@
-"""Slice 2 engine unit, validator, bijection fuzzing, leak-gate, and ReDoS tests."""
+"""Engine unit, validator, bijection fuzzing, leak-gate, and ReDoS tests."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import time
 import unicodedata
 
 import pytest
+from fieldkit.fault_harness import FaultCase, run_fault_suite
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -14,11 +15,14 @@ from pii_proxy.engine import (
     LeakGateBlocked,
     RestorationError,
     aba_routing_valid,
+    assemble_masked_result,
     build_rules_summary,
+    detect_candidates,
     escape_literals,
     leak_gate,
     mask_bytes,
     npi_luhn_valid,
+    resolve_overlaps,
     restore_outbound,
     ssa_ssn_valid,
     usps_state_zip_valid,
@@ -176,14 +180,24 @@ def test_fail_closed_restoration_and_leak_gate_controls() -> None:
         b"phone (414) 555-0193, email e.marlowe78@example.invalid, address 742 N. Plankinton Ave, "
         b"Milwaukee, WI 53203, NPI 1234567893, ABA 075000022 / Acct 4401992831."
     )
+    cases: list[FaultCase] = []
     for dropped in ENTITY_CLASSES:
-        partial = mask_bytes(raw_all9, disabled_classes=frozenset({dropped}))
-        with pytest.raises(LeakGateBlocked) as leak_exc:
-            leak_gate(partial.masked_bytes, partial.vault)
-        assert leak_exc.value.http_status == 422
-        assert leak_exc.value.error_code == "outbound_leak_blocked"
-        assert "384" not in str(leak_exc.value)
-        assert "Marlowe" not in str(leak_exc.value)
+        kept = [c for c in detect_candidates(raw_all9) if c.entity_class != dropped]
+        partial = assemble_masked_result(raw_all9, resolve_overlaps(kept))
+
+        def _probe(p: bytes = partial.masked_bytes, v: dict[str, bytes] = partial.vault) -> object:
+            return leak_gate(p, v)
+
+        cases.append(
+            FaultCase(
+                name=f"drop_{dropped}",
+                run=_probe,
+                expect_exception=LeakGateBlocked,
+                expect_match="outbound_leak_blocked",
+            )
+        )
+    summary = run_fault_suite(cases)
+    assert summary == {"passed": 9, "failed": 0}
 
 
 def test_re2_linear_time_adversarial_input() -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import calendar
+import datetime as dt
 
 from pii_proxy.engine.types import compile_re2
 
@@ -65,6 +66,61 @@ _USPS_ZIP3_RANGES: dict[str, tuple[tuple[int, int], ...]] = {
     "WY": ((820, 831),),
 }
 
+_US_STATE_NAMES: dict[str, str] = {
+    "alabama": "AL",
+    "alaska": "AK",
+    "arizona": "AZ",
+    "arkansas": "AR",
+    "california": "CA",
+    "colorado": "CO",
+    "connecticut": "CT",
+    "delaware": "DE",
+    "district of columbia": "DC",
+    "florida": "FL",
+    "georgia": "GA",
+    "hawaii": "HI",
+    "idaho": "ID",
+    "illinois": "IL",
+    "indiana": "IN",
+    "iowa": "IA",
+    "kansas": "KS",
+    "kentucky": "KY",
+    "louisiana": "LA",
+    "maine": "ME",
+    "maryland": "MD",
+    "massachusetts": "MA",
+    "michigan": "MI",
+    "minnesota": "MN",
+    "mississippi": "MS",
+    "missouri": "MO",
+    "montana": "MT",
+    "nebraska": "NE",
+    "nevada": "NV",
+    "new hampshire": "NH",
+    "new jersey": "NJ",
+    "new mexico": "NM",
+    "new york": "NY",
+    "north carolina": "NC",
+    "north dakota": "ND",
+    "ohio": "OH",
+    "oklahoma": "OK",
+    "oregon": "OR",
+    "pennsylvania": "PA",
+    "puerto rico": "PR",
+    "rhode island": "RI",
+    "south carolina": "SC",
+    "south dakota": "SD",
+    "tennessee": "TN",
+    "texas": "TX",
+    "utah": "UT",
+    "vermont": "VT",
+    "virginia": "VA",
+    "washington": "WA",
+    "west virginia": "WV",
+    "wisconsin": "WI",
+    "wyoming": "WY",
+}
+
 _MONTHS: dict[str, int] = {
     "jan": 1,
     "january": 1,
@@ -94,11 +150,11 @@ _MONTHS: dict[str, int] = {
 
 _NON_DOB_BEFORE_RE = compile_re2(
     r"(?i:(?:loss|incident|inspection|accident|collision|report|filing|service|effective|"
-    r"policy|repair|discharge|admission)\s+date|\bDOL)\s*[:=#-]?\s*$"
+    r"policy|repair|discharge|admission)\s+date|\bfnol\s+taken|\bDOL)\s*[:=#-]?\s*$"
 )
 _DOB_BEFORE_RE = compile_re2(
     r"(?i:\b(?:d\.?o\.?b\.?|date\s+of\s+birth|birth\s*date|born(?:\s+on)?|"
-    r"patient\s+birth|insured\s+dob|claimant\s+dob))\b[^0-9]{0,20}$"
+    r"patient\s+birth|insured\s+dob|claimant\s+dob))\b[^0-9]{0,28}$"
 )
 _DOB_AFTER_RE = compile_re2(r"^\s*(?:\(\s*(?i:d\.?o\.?b\.?|birth\s*date)\s*\))")
 
@@ -155,7 +211,11 @@ def ssa_ssn_valid(
 
 
 def usps_state_zip_valid(state: str, zip_code: str) -> bool:
-    ranges = _USPS_ZIP3_RANGES.get(state.upper())
+    code = state.strip()
+    resolved = (
+        code.upper() if len(code) == 2 else _US_STATE_NAMES.get(" ".join(code.lower().split()), "")
+    )
+    ranges = _USPS_ZIP3_RANGES.get(resolved)
     if ranges is None:
         return False
     digits = zip_code[:5]
@@ -166,7 +226,8 @@ def usps_state_zip_valid(state: str, zip_code: str) -> bool:
 
 
 def calendar_date_valid(year: int, month: int, day: int) -> bool:
-    if not (1900 <= year <= 2025 and 1 <= month <= 12):
+    max_year = max(2026, dt.date.today().year)
+    if not (1900 <= year <= max_year and 1 <= month <= 12):
         return False
     _, max_day = calendar.monthrange(year, month)
     return 1 <= day <= max_day
@@ -177,7 +238,7 @@ def parse_month_token(token: str) -> int | None:
 
 
 def dob_context_valid(raw: bytes, start: int, end: int) -> bool:
-    before = raw[max(0, start - 48) : start]
+    before = raw[max(0, start - 56) : start]
     after = raw[end : min(len(raw), end + 32)]
     if _NON_DOB_BEFORE_RE.search(before) is not None:
         return False

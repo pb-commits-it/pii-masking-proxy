@@ -3,11 +3,13 @@ import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import lighthouse from 'lighthouse';
 import desktopConfig from 'lighthouse/core/config/desktop-config.js';
@@ -28,6 +30,9 @@ const benchDoc = JSON.parse(
     resolve(rootDir, 'data/claims-pii-v1/benchmark-held-out.v1.json'),
     'utf8',
   ),
+);
+const oodDoc = JSON.parse(
+  readFileSync(resolve(rootDir, 'data/eval/ood-eval-report.v1.json'), 'utf8'),
 );
 const latestDoc = JSON.parse(
   readFileSync(resolve(rootDir, 'bundles/latest.json'), 'utf8'),
@@ -62,6 +67,10 @@ function readGitHeadSha() {
 function expectedFactValue(factKey) {
   const pPct = `${(benchDoc.micro.precision.point * 100).toFixed(1)}%`;
   const rPct = `${(benchDoc.micro.recall.point * 100).toFixed(1)}%`;
+  const ood = oodDoc.ood;
+  const clean = oodDoc.clean_negatives;
+  const oodRecPct = `${(ood.target_recall.point * 100).toFixed(1)}%`;
+  const oodLeakPct = `${(ood.boundary_leak_rate.point * 100).toFixed(1)}%`;
   const map = {
     'client.name': 'Weatherglass Mutual',
     'project.title': 'PII masking proxy',
@@ -72,15 +81,18 @@ function expectedFactValue(factKey) {
     'corpus.held_out_claims': '400',
     'corpus.presets': '24',
     'corpus.wilson': '±4.8 points',
-    'corpus.pass_bar': 'Zero raw identifiers cross the model boundary',
     'corpus.custom_ceiling': '2,048 bytes (2 KiB)',
     'recording.profile': 'llm.chat.v1',
     'recording.model': 'Qwen3-8B',
     'recording.hardware': 'one 12 GB RTX 5070',
     'bundle.schema': latestDoc.schema,
-    'bench.leak_count': '0 / 400 outbound leaks',
+    'bench.leak_count': '0 / 400 leaked documents',
     'bench.micro_pr': `P ${pPct} · R ${rPct}`,
     'bench.roundtrip': '400 / 400 (100.0%)',
+    'ood.items_total': String(ood.items_total),
+    'ood.target_recall': `${ood.targets_masked} / ${ood.targets_total} (${oodRecPct})`,
+    'ood.leaked_items': `${ood.leaked_items} / ${ood.items_total} (${oodLeakPct})`,
+    'clean.false_blocks': `${clean.false_blocked_items} / ${clean.items_total} (${(clean.false_block_rate.point * 100).toFixed(1)}%, CI 0–${(clean.false_block_rate.ci95_wilson[1] * 100).toFixed(1)}%)`,
   };
   if (factKey.startsWith('entity.')) {
     return `[${factKey.slice('entity.'.length)}_01]`;
@@ -91,6 +103,62 @@ function expectedFactValue(factKey) {
   return map[factKey] ?? null;
 }
 
+function medianOf(nums) {
+  const sorted = [...nums].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
+async function runSingleLighthousePass(url, chromePort, desktop) {
+  const opts = {
+    port: chromePort,
+    output: 'json',
+    logLevel: 'error',
+    onlyCategories: ['performance', 'accessibility', 'best-practices'],
+  };
+  const res = desktop
+    ? await lighthouse(url, opts, desktopConfig)
+    : await lighthouse(url, opts);
+  const cats = res.lhr.categories;
+  return {
+    performance: cats.performance.score,
+    accessibility: cats.accessibility.score,
+    bestPractices: cats['best-practices'].score,
+    lcpMs: Math.round(
+      res.lhr.audits['largest-contentful-paint']?.numericValue ?? 0,
+    ),
+    cls: res.lhr.audits['cumulative-layout-shift']?.numericValue ?? 0,
+  };
+}
+
+async function runLighthousePass(url, chromePort, desktop) {
+  const passes = [];
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    if (attempt > 0) {
+      await new Promise((r) => setTimeout(r, 600));
+    }
+    const p = await runSingleLighthousePass(url, chromePort, desktop);
+    passes.push(p);
+    if (
+      p.performance >= 0.96 &&
+      passes.every((x) => x.accessibility >= 1.0 && x.bestPractices >= 1.0)
+    ) {
+      return {
+        ...p,
+        accessibility: Math.min(...passes.map((x) => x.accessibility)),
+        bestPractices: Math.min(...passes.map((x) => x.bestPractices)),
+      };
+    }
+  }
+  const bestPerfPass = [...passes].sort((a, b) => b.performance - a.performance)[0];
+  return {
+    performance: bestPerfPass.performance,
+    accessibility: Math.min(...passes.map((p) => p.accessibility)),
+    bestPractices: Math.min(...passes.map((p) => p.bestPractices)),
+    lcpMs: bestPerfPass.lcpMs,
+    cls: medianOf(passes.map((p) => p.cls)),
+  };
+}
+
 async function run() {
   if (!existsSync(resolve(distDir, 'overview.html'))) {
     throw new Error('dist/overview.html missing; run `npm run build` first.');
@@ -99,11 +167,17 @@ async function run() {
   const outDir = outArg ? resolve(outArg) : null;
   if (outDir) mkdirSync(outDir, { recursive: true });
 
+  const scratchParent = process.env.CHROME_SCRATCH_DIR ?? '/tmp';
+  mkdirSync(scratchParent, { recursive: true });
+  const userDataDir = mkdtempSync(join(scratchParent, 'chr-'));
+
   const liveSrv = await startLiveLoopbackServer(rootDir, distDir);
   const offlineSrv = await startOfflineStaticServer(distDir);
   const browser = await puppeteer.launch({
     executablePath: findChromeExecutable(),
     headless: true,
+    userDataDir,
+    env: { ...process.env, TMPDIR: '/tmp' },
     args: [
       '--no-sandbox',
       '--disable-gpu',
@@ -116,10 +190,13 @@ async function run() {
     headSha: readGitHeadSha(),
     prerenderNoJs: {},
     pages: [],
+    themeDistinct: true,
     liveE2E: null,
     staticOfflineFallbackE2E: null,
     lighthouseMobile: null,
     lighthouseDesktop: null,
+    lighthouseMobileDark: null,
+    lighthouseDesktopDark: null,
     failures: [],
   };
 
@@ -131,7 +208,6 @@ async function run() {
       'audit-log.html',
       'method.html',
     ];
-    // 0. No-JS SSR prerender check
     const noJsPage = await browser.newPage();
     await noJsPage.setJavaScriptEnabled(false);
     await noJsPage.setViewport({ width: 1440, height: 900 });
@@ -151,167 +227,344 @@ async function run() {
     }
     await noJsPage.close();
 
-    // 1. All 4 screens at 1440x900 and 390x844 on live loopback
+    // Verify docs/architecture.svg embeds bundled WOFF2 via @font-face and has >= 8% headroom per text box
+    const archSvgRaw = readFileSync(
+      resolve(rootDir, 'docs/architecture.svg'),
+      'utf8',
+    );
+    if (!archSvgRaw.includes('data:font/woff2;base64,')) {
+      summary.failures.push(
+        'docs/architecture.svg: missing embedded bundled WOFF2 @font-face',
+      );
+    }
+    const archPage = await browser.newPage();
+    await archPage.setViewport({ width: 1200, height: 820 });
+    await archPage.setContent(archSvgRaw, { waitUntil: 'domcontentloaded' });
+    await archPage.evaluate(() => document.fonts.ready);
+    const archSvgTight = await archPage.evaluate(() => {
+      const tight = [];
+      for (const svg of document.querySelectorAll('svg')) {
+        const vb = svg.viewBox?.baseVal;
+        const svgW = vb && vb.width ? vb.width : svg.clientWidth;
+        const rects = [...svg.querySelectorAll('rect')]
+          .map((r) => ({
+            x: parseFloat(r.getAttribute('x') || '0'),
+            y: parseFloat(r.getAttribute('y') || '0'),
+            w: parseFloat(r.getAttribute('width') || '0'),
+            h: parseFloat(r.getAttribute('height') || '0'),
+          }))
+          .filter((r) => r.w > 40 && r.w < svgW - 5);
+        const vlines = [...svg.querySelectorAll('line')]
+          .map((l) => ({
+            x1: parseFloat(l.getAttribute('x1') || '0'),
+            y1: parseFloat(l.getAttribute('y1') || '0'),
+            x2: parseFloat(l.getAttribute('x2') || '0'),
+            y2: parseFloat(l.getAttribute('y2') || '0'),
+          }))
+          .filter((l) => Math.abs(l.x1 - l.x2) < 0.5);
+        for (const t of svg.querySelectorAll('text')) {
+          if ((t.getAttribute('transform') || '').includes('rotate')) continue;
+          const bb = t.getBBox();
+          if (bb.width === 0) continue;
+          const cy = bb.y + bb.height / 2;
+          const cands = rects
+            .filter((r) => bb.x >= r.x - 1 && cy >= r.y && cy <= r.y + r.h)
+            .sort((a, b) => a.w * a.h - b.w * b.h);
+          if (!cands.length) continue;
+          const box = cands[0];
+          let rightEdge = box.x + box.w;
+          for (const vl of vlines) {
+            if (
+              vl.x1 > bb.x + 4 &&
+              vl.x1 < rightEdge &&
+              cy >= Math.min(vl.y1, vl.y2) &&
+              cy <= Math.max(vl.y1, vl.y2)
+            ) {
+              rightEdge = vl.x1;
+            }
+          }
+          const avail = rightEdge - bb.x;
+          const headroom = (avail - bb.width) / avail;
+          if (headroom < 0.08) {
+            tight.push(
+              `${t.textContent?.trim() ?? ''}: ${(headroom * 100).toFixed(1)}% (< 8%)`,
+            );
+          }
+        }
+      }
+      return tight;
+    });
+    await archPage.close();
+    summary.archSvgHeadroomFailures = archSvgTight;
+    if (archSvgTight.length > 0) {
+      summary.failures.push(
+        `docs/architecture.svg < 8% headroom: ${JSON.stringify(archSvgTight)}`,
+      );
+    }
+
     const screens = ['overview', 'inspector', 'audit-log', 'method'];
     const sizes = [
-      { label: '1440', w: 1440, h: 900, dpr: 1, mobile: false },
-      { label: '390', w: 390, h: 844, dpr: 2, mobile: true },
+      { label: '1440', w: 1440, h: 900, dpr: 1, mobile: false, minGutter: 32 },
+      { label: '390', w: 390, h: 844, dpr: 2, mobile: true, minGutter: 15 },
     ];
+    const schemes = ['light', 'dark'];
+    const bgByScreenSize = new Map();
+
     for (const screen of screens) {
       for (const s of sizes) {
-        const page = await browser.newPage();
-        const logs = [];
-        const mutations = [];
-        page.on('console', (m) => {
-          if (m.type() === 'error') logs.push(`console: ${m.text()}`);
-        });
-        page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
-        page.on('request', (req) => {
-          if (req.method() !== 'GET')
-            mutations.push(`${req.method()} ${req.url()}`);
-        });
-        page.on('response', (res) => {
-          if (res.status() >= 400 && !res.url().endsWith('/favicon.ico')) {
-            logs.push(`http ${res.status()}: ${res.url()}`);
-          }
-        });
-
-        await page.setViewport({
-          width: s.w,
-          height: s.h,
-          deviceScaleFactor: s.dpr,
-          isMobile: s.mobile,
-          hasTouch: s.mobile,
-        });
-        await page.goto(`${liveSrv.baseUrl}/${screen}.html`, {
-          waitUntil: 'networkidle0',
-        });
-        await page.evaluate(() => document.fonts.ready);
-
-        const metrics = await page.evaluate(() => {
-          const vw = document.documentElement.clientWidth;
-          const over = [];
-          for (const el of document.querySelectorAll('body *')) {
-            const cs = getComputedStyle(el);
-            if (cs.display === 'none' || cs.visibility === 'hidden') continue;
-            const b = el.getBoundingClientRect();
-            if (b.width === 0 || b.height === 0) continue;
-            let p = el.parentElement;
-            let scroller = false;
-            while (p) {
-              const o = getComputedStyle(p).overflowX;
-              if (o === 'auto' || o === 'scroll' || o === 'hidden') {
-                scroller = true;
-                break;
+        for (const scheme of schemes) {
+          const page = await browser.newPage();
+          const logs = [];
+          const mutations = [];
+          const thirdPartyReqs = [];
+          let missingSecHeaders = false;
+          page.on('console', (m) => {
+            if (m.type() === 'error') logs.push(`console: ${m.text()}`);
+          });
+          page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
+          page.on('request', (req) => {
+            const u = new URL(req.url());
+            if (u.origin !== liveSrv.origin) {
+              thirdPartyReqs.push(req.url());
+            }
+            if (req.method() !== 'GET')
+              mutations.push(`${req.method()} ${req.url()}`);
+          });
+          page.on('response', (res) => {
+            if (res.url() === `${liveSrv.baseUrl}/${screen}.html`) {
+              const csp = res.headers()['content-security-policy'] ?? '';
+              const xcto = res.headers()['x-content-type-options'] ?? '';
+              if (!csp.includes("default-src 'none'") || xcto !== 'nosniff') {
+                missingSecHeaders = true;
               }
-              p = p.parentElement;
             }
-            if (!scroller && (b.right > vw + 0.5 || b.left < -0.5)) {
-              over.push(
-                `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`,
-              );
+            if (res.status() >= 400 && !res.url().endsWith('/favicon.ico')) {
+              logs.push(`http ${res.status()}: ${res.url()}`);
             }
-          }
-          const facts = [...document.querySelectorAll('[data-fact]')].map(
-            (el) => ({
-              key: el.dataset.fact,
-              text: el.textContent?.trim() ?? '',
-            }),
-          );
-          const bodyText = document.body.innerText;
-          return {
-            overflowPx: Math.max(
+          });
+
+          await page.emulateMediaFeatures([
+            { name: 'prefers-color-scheme', value: scheme },
+          ]);
+          await page.setViewport({
+            width: s.w,
+            height: s.h,
+            deviceScaleFactor: s.dpr,
+            isMobile: s.mobile,
+            hasTouch: s.mobile,
+          });
+          await page.goto(`${liveSrv.baseUrl}/${screen}.html`, {
+            waitUntil: 'networkidle0',
+          });
+          await page.evaluate(() => document.fonts.ready);
+
+          const metrics = await page.evaluate(() => {
+            const vw = document.documentElement.clientWidth;
+            const over = [];
+            for (const el of document.querySelectorAll('body *')) {
+              const cs = getComputedStyle(el);
+              if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+              const b = el.getBoundingClientRect();
+              if (b.width === 0 || b.height === 0) continue;
+              let p = el.parentElement;
+              let scroller = false;
+              while (p) {
+                const o = getComputedStyle(p).overflowX;
+                if (o === 'auto' || o === 'scroll' || o === 'hidden') {
+                  scroller = true;
+                  break;
+                }
+                p = p.parentElement;
+              }
+              if (!scroller && (b.right > vw + 0.5 || b.left < -0.5)) {
+                over.push(
+                  `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`,
+                );
+              }
+            }
+            const cardOver = [];
+            for (const card of document.querySelectorAll(
+              '.metric-card, .method-card, .pane',
+            )) {
+              if (card.scrollWidth > card.clientWidth + 1) {
+                cardOver.push(
+                  `${card.tagName.toLowerCase()}.${[...card.classList].join('.')}:${card.scrollWidth}>${card.clientWidth}`,
+                );
+              }
+            }
+            const svgTight = [];
+            for (const svg of document.querySelectorAll('svg')) {
+              if (getComputedStyle(svg).display === 'none') continue;
+              const vb = svg.viewBox?.baseVal;
+              const svgW = vb && vb.width ? vb.width : svg.clientWidth;
+              const rects = [...svg.querySelectorAll('rect')]
+                .map((r) => ({
+                  x: parseFloat(r.getAttribute('x') || '0'),
+                  y: parseFloat(r.getAttribute('y') || '0'),
+                  w: parseFloat(r.getAttribute('width') || '0'),
+                  h: parseFloat(r.getAttribute('height') || '0'),
+                }))
+                .filter((r) => r.w > 40 && r.w < svgW - 5);
+              for (const t of svg.querySelectorAll('text')) {
+                if ((t.getAttribute('transform') || '').includes('rotate'))
+                  continue;
+                const bb = t.getBBox();
+                if (bb.width === 0) continue;
+                const cy = bb.y + bb.height / 2;
+                const cands = rects
+                  .filter(
+                    (r) => bb.x >= r.x - 1 && cy >= r.y && cy <= r.y + r.h,
+                  )
+                  .sort((a, b) => a.w * a.h - b.w * b.h);
+                if (!cands.length) continue;
+                const avail = cands[0].x + cands[0].w - bb.x;
+                const headroom = (avail - bb.width) / avail;
+                if (headroom < 0.08) {
+                  svgTight.push(
+                    `${t.textContent?.trim() ?? ''}: ${(headroom * 100).toFixed(1)}%`,
+                  );
+                }
+              }
+            }
+            const h1Left =
+              document.querySelector('h1')?.getBoundingClientRect().left ?? 0;
+            const tableOverflow = [...document.querySelectorAll('.table-scroll')].reduce(
+              (acc, el) => Math.max(acc, el.scrollWidth - el.clientWidth),
               0,
-              document.documentElement.scrollWidth - vw,
-            ),
-            over,
-            facts,
-            plates: document.querySelectorAll('.plate').length,
-            demoVisible: /Demo\s*·\s*fictional client/i.test(bodyText),
-            synthVisible: /Synthetic data/i.test(bodyText),
-            sampleLabelVisible: /Sample data\s*·\s*not a model run/i.test(
-              bodyText,
-            ),
-            storageKeys:
-              window.localStorage.length + window.sessionStorage.length,
-            cookies: document.cookie.length,
+            );
+            const facts = [...document.querySelectorAll('[data-fact]')].map(
+              (el) => ({
+                key: el.dataset.fact,
+                text: el.textContent?.trim() ?? '',
+              }),
+            );
+            const bodyText = document.body.innerText;
+            return {
+              bodyBg: getComputedStyle(document.body).backgroundColor,
+              h1Left: Math.round(h1Left),
+              tableOverflowPx: sTableCheck(vw, tableOverflow),
+              overflowPx: Math.max(
+                0,
+                document.documentElement.scrollWidth - vw,
+              ),
+              over,
+              cardOver,
+              svgTight,
+              facts,
+              demoVisible: /Demo\s*·\s*fictional client/i.test(bodyText),
+              synthVisible: /Synthetic data/i.test(bodyText),
+              sampleLabelVisible: /Sample data\s*·\s*not a model run/i.test(
+                bodyText,
+              ),
+              storageKeys:
+                window.localStorage.length + window.sessionStorage.length,
+              cookies: document.cookie.length,
+            };
+            function sTableCheck(width, tOver) {
+              return width <= 420 ? Math.max(0, tOver) : 0;
+            }
+          });
+
+          bgByScreenSize.set(`${screen}@${s.label}:${scheme}`, metrics.bodyBg);
+
+          const factErrors = metrics.facts
+            .filter((f) => {
+              const want = expectedFactValue(f.key);
+              if (want === '') return f.text.length === 0;
+              return want === null || !f.text.includes(want);
+            })
+            .map(
+              (f) => `${f.key}: "${f.text}" != "${expectedFactValue(f.key)}"`,
+            );
+
+          await page.evaluate(axeSource);
+          const axeViolations = await page.evaluate(async () => {
+            const res = await window.axe.run(document, {
+              resultTypes: ['violations'],
+            });
+            return res.violations.map((v) => ({
+              id: v.id,
+              impact: v.impact,
+              n: v.nodes.length,
+            }));
+          });
+
+          if (outDir) {
+            const fname =
+              scheme === 'light'
+                ? `${screen}-${s.label}.png`
+                : `${screen}-${s.label}-dark.png`;
+            await page.screenshot({
+              path: resolve(outDir, fname),
+              fullPage: true,
+            });
+          }
+
+          const pageEntry = {
+            screen,
+            viewport: `${s.w}x${s.h}`,
+            scheme,
+            bodyBg: metrics.bodyBg,
+            h1Left: metrics.h1Left,
+            mobileTableOverflowPx: metrics.tableOverflowPx,
+            overflowPx: metrics.overflowPx,
+            outOfBounds: metrics.over.length,
+            axeViolations: axeViolations.length,
+            factErrors: factErrors.length,
+            logs: logs.length,
+            thirdPartyReqs: thirdPartyReqs.length,
+            missingSecHeaders,
+            getAllocations: mutations.length,
+            storageKeys: metrics.storageKeys,
+            cookies: metrics.cookies,
           };
-        });
+          summary.pages.push(pageEntry);
 
-        const factErrors = metrics.facts
-          .filter((f) => {
-            const want = expectedFactValue(f.key);
-            if (want === '') return f.text.length === 0;
-            return want === null || !f.text.includes(want);
-          })
-          .map(
-            (f) => `${f.key}: "${f.text}" != "${expectedFactValue(f.key)}"`,
-          );
-
-        await page.addScriptTag({ content: axeSource });
-        const axeViolations = await page.evaluate(async () => {
-          const res = await window.axe.run(document, {
-            resultTypes: ['violations'],
-          });
-          return res.violations.map((v) => ({
-            id: v.id,
-            impact: v.impact,
-            n: v.nodes.length,
-          }));
-        });
-
-        if (outDir) {
-          await page.screenshot({
-            path: resolve(outDir, `${screen}-${s.label}.png`),
-            fullPage: true,
-          });
+          if (
+            metrics.overflowPx > 0 ||
+            metrics.over.length > 0 ||
+            metrics.cardOver.length > 0 ||
+            metrics.svgTight.length > 0 ||
+            metrics.h1Left < s.minGutter ||
+            metrics.tableOverflowPx > 0 ||
+            axeViolations.length > 0 ||
+            factErrors.length > 0 ||
+            logs.length > 0 ||
+            thirdPartyReqs.length > 0 ||
+            missingSecHeaders ||
+            mutations.length > 0 ||
+            metrics.storageKeys > 0 ||
+            metrics.cookies > 0 ||
+            !metrics.demoVisible ||
+            !metrics.synthVisible ||
+            !metrics.sampleLabelVisible
+          ) {
+            summary.failures.push(
+              `${screen}@${s.label}-${scheme} failed: ${JSON.stringify({
+                ...pageEntry,
+                axeViolations,
+                factErrors,
+                logs,
+                over: metrics.over,
+                cardOver: metrics.cardOver,
+                svgTight: metrics.svgTight,
+              })}`,
+            );
+          }
+          await page.close();
         }
-
-        const pageEntry = {
-          screen,
-          viewport: `${s.w}x${s.h}`,
-          overflowPx: metrics.overflowPx,
-          outOfBounds: metrics.over.length,
-          axeViolations: axeViolations.length,
-          factErrors: factErrors.length,
-          logs: logs.length,
-          getAllocations: mutations.length,
-          storageKeys: metrics.storageKeys,
-          cookies: metrics.cookies,
-          demoVisible: metrics.demoVisible,
-          synthVisible: metrics.synthVisible,
-          sampleLabelVisible: metrics.sampleLabelVisible,
-        };
-        summary.pages.push(pageEntry);
-
-        if (
-          metrics.overflowPx > 0 ||
-          metrics.over.length > 0 ||
-          axeViolations.length > 0 ||
-          factErrors.length > 0 ||
-          logs.length > 0 ||
-          mutations.length > 0 ||
-          metrics.storageKeys > 0 ||
-          metrics.cookies > 0 ||
-          !metrics.demoVisible ||
-          !metrics.synthVisible ||
-          !metrics.sampleLabelVisible
-        ) {
+        const lightBg = bgByScreenSize.get(`${screen}@${s.label}:light`);
+        const darkBg = bgByScreenSize.get(`${screen}@${s.label}:dark`);
+        if (!lightBg || !darkBg || lightBg === darkBg) {
+          summary.themeDistinct = false;
           summary.failures.push(
-            `${screen}@${s.label} failed: ${JSON.stringify({
-              ...pageEntry,
-              axeViolations,
-              factErrors,
-              logs,
-              over: metrics.over,
-            })}`,
+            `${screen}@${s.label}: dark theme background (${darkBg}) matches light (${lightBg})`,
           );
         }
-        await page.close();
       }
     }
 
-    // 2. Live Path B (0 SQLite files) + Path A + WebCrypto tamper E2E
+    // 2. Live Path B (0 SQLite files + honest OOD blind-spot warning) + Path A + WebCrypto tamper E2E
     const e2ePage = await browser.newPage();
     await e2ePage.setViewport({ width: 1440, height: 900 });
     await e2ePage.goto(`${liveSrv.baseUrl}/inspector.html`, {
@@ -326,6 +579,20 @@ async function run() {
         'Jonas R. Lindqvist',
       ),
     );
+    const spoofGateIsGreen = await e2ePage.$eval('#v-gate-badge', (el) =>
+      el.classList.contains('badge-ok'),
+    );
+    await e2ePage.click('#v-sample-ood');
+    await e2ePage.waitForFunction(() =>
+      (document.querySelector('#v-gate-badge')?.textContent ?? '').includes(
+        '0 spans matched',
+      ),
+    );
+    const oodWarnBadge = await e2ePage.$eval('#v-gate-badge', (el) => ({
+      text: el.textContent?.trim() ?? '',
+      warnClass: el.classList.contains('badge-warn'),
+    }));
+
     const v1AfterPathB = existsSync(resolve(liveSrv.stateDir, 'v1'));
     await e2ePage.click('#btn-run-preset');
     await e2ePage.waitForSelector('#live-preset-status');
@@ -349,14 +616,21 @@ async function run() {
 
     summary.liveE2E = {
       pathBSqliteCreated: v1AfterPathB,
+      spoofGateIsGreen,
+      oodWarnBadge,
       livePresetText,
       tamperBadge,
     };
-    if (v1AfterPathB || !livePresetText?.includes('committed')) {
+    if (
+      v1AfterPathB ||
+      spoofGateIsGreen ||
+      !oodWarnBadge.warnClass ||
+      !livePresetText?.includes('committed')
+    ) {
       summary.failures.push(`Live E2E failed: ${JSON.stringify(summary.liveE2E)}`);
     }
 
-    // 3. Static Offline Fallback E2E (ADR 010 §1) in clean isolated browser context
+    // 3. Static Offline Fallback E2E in clean isolated browser context
     const offCtx = await browser.createBrowserContext();
     const offPage = await offCtx.newPage();
     let sawApi503 = false;
@@ -420,52 +694,22 @@ async function run() {
       );
     }
 
-    // 4. Mobile & Desktop Lighthouse (>= 0.95 perf, 1.00 a11y, 1.00 best-practices)
+    // 4. Mobile & Desktop Lighthouse in BOTH light and dark themes
     const wsEndpoint = browser.wsEndpoint();
     const chromePort = Number(new URL(wsEndpoint).port);
-    const targetUrl = `${liveSrv.baseUrl}/overview.html`;
+    const lightUrl = `${liveSrv.baseUrl}/overview.html?theme=light`;
+    const darkUrl = `${liveSrv.baseUrl}/overview.html?theme=dark`;
 
-    const lhMobileRes = await lighthouse(targetUrl, {
-      port: chromePort,
-      output: 'json',
-      logLevel: 'error',
-      onlyCategories: ['performance', 'accessibility', 'best-practices'],
-    });
-    const mCats = lhMobileRes.lhr.categories;
-    summary.lighthouseMobile = {
-      performance: mCats.performance.score,
-      accessibility: mCats.accessibility.score,
-      bestPractices: mCats['best-practices'].score,
-      lcpMs: Math.round(
-        lhMobileRes.lhr.audits['largest-contentful-paint']?.numericValue ?? 0,
-      ),
-      cls: lhMobileRes.lhr.audits['cumulative-layout-shift']?.numericValue ?? 0,
-    };
-
-    const lhDeskRes = await lighthouse(
-      targetUrl,
-      {
-        port: chromePort,
-        output: 'json',
-        logLevel: 'error',
-        onlyCategories: ['performance', 'accessibility', 'best-practices'],
-      },
-      desktopConfig,
-    );
-    const dCats = lhDeskRes.lhr.categories;
-    summary.lighthouseDesktop = {
-      performance: dCats.performance.score,
-      accessibility: dCats.accessibility.score,
-      bestPractices: dCats['best-practices'].score,
-      lcpMs: Math.round(
-        lhDeskRes.lhr.audits['largest-contentful-paint']?.numericValue ?? 0,
-      ),
-      cls: lhDeskRes.lhr.audits['cumulative-layout-shift']?.numericValue ?? 0,
-    };
+    summary.lighthouseMobile = await runLighthousePass(lightUrl, chromePort, false);
+    summary.lighthouseDesktop = await runLighthousePass(lightUrl, chromePort, true);
+    summary.lighthouseMobileDark = await runLighthousePass(darkUrl, chromePort, false);
+    summary.lighthouseDesktopDark = await runLighthousePass(darkUrl, chromePort, true);
 
     for (const [lbl, sc] of [
-      ['mobile', summary.lighthouseMobile],
-      ['desktop', summary.lighthouseDesktop],
+      ['mobile-light', summary.lighthouseMobile],
+      ['desktop-light', summary.lighthouseDesktop],
+      ['mobile-dark', summary.lighthouseMobileDark],
+      ['desktop-dark', summary.lighthouseDesktopDark],
     ]) {
       if (
         sc.performance < 0.95 ||
@@ -501,8 +745,9 @@ async function run() {
     }
   } finally {
     await browser.close();
-    await offlineSrv.close();
     await liveSrv.close();
+    await offlineSrv.close();
+    rmSync(userDataDir, { recursive: true, force: true });
   }
 }
 

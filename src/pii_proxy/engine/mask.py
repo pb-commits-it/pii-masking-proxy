@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import unicodedata
+from collections.abc import Sequence
 
 from pii_proxy.engine.escape import escape_literals
 from pii_proxy.engine.patterns import detect_candidates
@@ -51,21 +52,8 @@ def resolve_overlaps(candidates: list[CandidateSpan]) -> list[CandidateSpan]:
     return accepted
 
 
-def mask_bytes(
-    raw_bytes: bytes,
-    *,
-    disabled_classes: frozenset[str] = frozenset(),
-    disabled_rule_ids: frozenset[str] = frozenset(),
-) -> MaskResult:
-    """Tokenize 9 PII classes over UTF-8 bytes with bijective literal-bracket escaping."""
-    raw_bytes.decode("utf-8", errors="strict")
-    candidates = detect_candidates(
-        raw_bytes,
-        disabled_classes=disabled_classes,
-        disabled_rule_ids=disabled_rule_ids,
-    )
-    resolved = resolve_overlaps(candidates)
-
+def assemble_masked_result(raw_bytes: bytes, resolved: Sequence[CandidateSpan]) -> MaskResult:
+    """Assemble typed vault tokens and bijectively escaped UTF-8 bytes from resolved spans."""
     vault: dict[str, bytes] = {}
     token_by_surface: dict[tuple[str, bytes], str] = {}
     token_classes: dict[str, str] = {}
@@ -124,3 +112,11 @@ def mask_bytes(
         token_clusters=token_clusters,
         class_counts=counts,
     )
+
+
+def mask_bytes(raw_bytes: bytes) -> MaskResult:
+    """Tokenize 9 PII classes over UTF-8 bytes with bijective literal-bracket escaping."""
+    raw_bytes.decode("utf-8", errors="strict")
+    candidates = detect_candidates(raw_bytes)
+    resolved = resolve_overlaps(candidates)
+    return assemble_masked_result(raw_bytes, resolved)

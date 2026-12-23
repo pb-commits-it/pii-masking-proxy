@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import gzip
 import hashlib
 import json
+import logging
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
@@ -17,7 +19,6 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pii_proxy._vendor.fieldkit_session import COOKIE, Refused, RegistryBusy, SessionAuthority
 from pii_proxy.bundle_runtime import load_bundle_index, resolve_safe_web_file
 from pii_proxy.engine import (
-    ENTITY_CLASSES,
     LeakGateBlocked,
     RestorationError,
     build_rules_summary,
@@ -27,6 +28,7 @@ from pii_proxy.engine import (
     verify_input_roundtrip,
 )
 from pii_proxy.storage import (
+    AuditChainIntegrityError,
     CustomHmacRing,
     CustomRingCapacityError,
     PresetStore,
@@ -41,7 +43,19 @@ from pii_proxy.storage import (
 API_PREFIX = "/claims/pii-masking-proxy/api/v1"
 ROUTE_PREFIX = "/claims/pii-masking-proxy"
 CUSTOM_BODY_CEILING_BYTES = 2048
-NO_STORE_HEADERS = {"Cache-Control": "no-store"}
+STRICT_CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';"
+    " font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none';"
+    " frame-ancestors 'none'"
+)
+SECURITY_HEADERS: dict[str, str] = {
+    "Content-Security-Policy": STRICT_CSP,
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+NO_STORE_HEADERS = {"Cache-Control": "no-store", **SECURITY_HEADERS}
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +77,10 @@ def _resolve_read_session(
         sb = req.headers.get("x-field-sandbox", "").strip()
         lease_s = req.headers.get("x-field-lease", "").strip()
         if len(sb) == 64 and lease_s.isdigit() and int(lease_s) > ts_ms:
+            try:
+                PresetStore.validate_sandbox_id(sb)
+            except ValueError:
+                return None
             return sb, int(lease_s)
         return None
     if authority is None:
@@ -126,6 +144,19 @@ def create_app(
     presets_by_id, bundle_info = load_bundle_index(settings.bundles_dir)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
+    @app.middleware("http")
+    async def attach_security_headers(req: Request, call_next: Any) -> Response:
+        try:
+            resp: Response = await call_next(req)
+        except Exception as exc:
+            logging.getLogger("pii_proxy.app").error(
+                "Unhandled request error: %s", type(exc).__name__
+            )
+            return _json_no_store({"error": "internal_error"}, status_code=500)
+        for hdr_k, hdr_v in SECURITY_HEADERS.items():
+            resp.headers.setdefault(hdr_k, hdr_v)
+        return resp
+
     @app.get("/healthz")
     async def healthz() -> JSONResponse:
         return _json_no_store({"status": "ok", "service": "pii-masking-proxy"})
@@ -133,12 +164,17 @@ def create_app(
     @app.get(f"{API_PREFIX}/state")
     async def get_state(req: Request) -> JSONResponse:
         ts = now_ms()
-        sess = _resolve_read_session(req, settings, authority, ts)
+        sess = await asyncio.to_thread(_resolve_read_session, req, settings, authority, ts)
         audit_count = 0
         gen = 1
         custom_summary: dict[str, Any] = {"active": False, "entry_count": 0}
         if sess is not None:
-            snap = read_sandbox_audit(preset_store, sandbox_id=sess[0], ts_ms=ts)
+            try:
+                snap = await asyncio.to_thread(
+                    read_sandbox_audit, preset_store, sandbox_id=sess[0], ts_ms=ts
+                )
+            except AuditChainIntegrityError as chain_err:
+                return _json_no_store({"error": chain_err.error_code}, status_code=503)
             audit_count = len(snap["audit_entries"])
             gen = int(snap["generation"])
             custom_raw = custom_ring.read_summary(sess[0], ts)
@@ -170,7 +206,7 @@ def create_app(
     @app.get(f"{API_PREFIX}/audit")
     async def get_audit(req: Request, run_seq: int | None = None) -> JSONResponse:
         ts = now_ms()
-        sess = _resolve_read_session(req, settings, authority, ts)
+        sess = await asyncio.to_thread(_resolve_read_session, req, settings, authority, ts)
         if sess is None:
             return _json_no_store(
                 {
@@ -184,14 +220,19 @@ def create_app(
                     "custom_ring": {"active": False, "entry_count": 0, "entries": []},
                 }
             )
-        snap = read_sandbox_audit(preset_store, sandbox_id=sess[0], ts_ms=ts, run_seq=run_seq)
+        try:
+            snap = await asyncio.to_thread(
+                read_sandbox_audit, preset_store, sandbox_id=sess[0], ts_ms=ts, run_seq=run_seq
+            )
+        except AuditChainIntegrityError as chain_err:
+            return _json_no_store({"error": chain_err.error_code}, status_code=503)
         snap["custom_ring"] = custom_ring.read_summary(sess[0], ts)
         return _json_no_store(snap)
 
     @app.post(f"{API_PREFIX}/presets/{{preset_id}}/run")
     async def run_preset(preset_id: str, req: Request) -> JSONResponse:
         ts = now_ms()
-        auth_res = _authorize_mutation(req, settings, authority, ts)
+        auth_res = await asyncio.to_thread(_authorize_mutation, req, settings, authority, ts)
         if isinstance(auth_res, JSONResponse):
             return auth_res
         sandbox_id, expires_ms, set_cookie = auth_res
@@ -202,37 +243,40 @@ def create_app(
         raw_body = await _read_bounded_body(req, 4096)
         if raw_body is None:
             return _json_no_store({"error": "body_too_large"}, status_code=413)
-        opts: dict[str, Any] = {}
         if raw_body.strip():
             try:
-                opts = json.loads(raw_body.decode("utf-8"))
+                parsed_body = json.loads(raw_body.decode("utf-8"))
+                if not isinstance(parsed_body, dict):
+                    return _json_no_store({"error": "invalid_json"}, status_code=400)
             except (UnicodeDecodeError, ValueError):
                 return _json_no_store({"error": "invalid_json"}, status_code=400)
 
-        fault_ctrl = opts.get("fault_control") if isinstance(opts, dict) else None
-        disabled: frozenset[str] = frozenset()
         raw_input = doc.raw_bytes
-        if fault_ctrl is not None:
-            drop_cls = "SSN" if fault_ctrl == "CLM-FAULT-09" else str(fault_ctrl)
-            if drop_cls not in ENTITY_CLASSES:
-                return _json_no_store({"error": "invalid_fault_control"}, status_code=400)
-            disabled = frozenset({drop_cls})
-            if fault_ctrl == "CLM-FAULT-09" and b"\n" not in raw_input:
-                raw_input = raw_input.replace(b"384-00-9182", b"384-\n00-9182")
-
-        masked = mask_bytes(raw_input, disabled_classes=disabled)
+        masked = await asyncio.to_thread(mask_bytes, raw_input)
         try:
-            leak_gate(masked.masked_bytes, masked.vault)
+            await asyncio.to_thread(leak_gate, masked.masked_bytes, masked.vault)
         except LeakGateBlocked as leak_err:
-            receipt = record_preset_leak_blocked(
-                preset_store,
-                sandbox_id=sandbox_id,
-                expires_ms=expires_ms,
-                ts_ms=ts,
-                preset_id=preset_id,
-                masked=masked,
-                leak_err=leak_err,
-            )
+            try:
+                receipt = await asyncio.to_thread(
+                    record_preset_leak_blocked,
+                    preset_store,
+                    sandbox_id=sandbox_id,
+                    expires_ms=expires_ms,
+                    ts_ms=ts,
+                    preset_id=preset_id,
+                    masked=masked,
+                    leak_err=leak_err,
+                )
+            except AuditChainIntegrityError as chain_err:
+                code = 503 if chain_err.error_code == "audit_master_key_invalid" else 409
+                return _json_no_store(
+                    {
+                        "error": chain_err.error_code,
+                        "broken_seq": chain_err.broken_seq,
+                        "fix": "POST /reset to start a fresh sandbox generation",
+                    },
+                    status_code=code,
+                )
             resp422 = _json_no_store(receipt, status_code=422)
             if set_cookie:
                 resp422.headers["Set-Cookie"] = set_cookie
@@ -254,19 +298,31 @@ def create_app(
             "recorded_model_replayed" if bundle_info.recorded else "sample_bundle_replayed"
         )
         restored_sha = hashlib.sha256(restored_bytes).hexdigest()
-        ledger_res = record_preset_success(
-            preset_store,
-            sandbox_id=sandbox_id,
-            expires_ms=expires_ms,
-            ts_ms=ts,
-            preset_id=preset_id,
-            masked=masked,
-            bundle_sha256=bundle_info.bundle_sha256,
-            outbound_masked_sha256=hashlib.sha256(outbound_bytes).hexdigest(),
-            restored_sha256=restored_sha,
-            resolved_tokens=resolved_n,
-            replay_event_kind=replay_kind,
-        )
+        try:
+            ledger_res = await asyncio.to_thread(
+                record_preset_success,
+                preset_store,
+                sandbox_id=sandbox_id,
+                expires_ms=expires_ms,
+                ts_ms=ts,
+                preset_id=preset_id,
+                masked=masked,
+                bundle_sha256=bundle_info.bundle_sha256,
+                outbound_masked_sha256=hashlib.sha256(outbound_bytes).hexdigest(),
+                restored_sha256=restored_sha,
+                resolved_tokens=resolved_n,
+                replay_event_kind=replay_kind,
+            )
+        except AuditChainIntegrityError as chain_err:
+            code = 503 if chain_err.error_code == "audit_master_key_invalid" else 409
+            return _json_no_store(
+                {
+                    "error": chain_err.error_code,
+                    "broken_seq": chain_err.broken_seq,
+                    "fix": "POST /reset to start a fresh sandbox generation",
+                },
+                status_code=code,
+            )
         resp = _json_no_store(
             {
                 "preset_id": preset_id,
@@ -292,7 +348,7 @@ def create_app(
     @app.post(f"{API_PREFIX}/audit/reveal")
     async def reveal_audit(req: Request) -> JSONResponse:
         ts = now_ms()
-        auth_res = _authorize_mutation(req, settings, authority, ts)
+        auth_res = await asyncio.to_thread(_authorize_mutation, req, settings, authority, ts)
         if isinstance(auth_res, JSONResponse):
             return auth_res
         sandbox_id, _, set_cookie = auth_res
@@ -306,9 +362,20 @@ def create_app(
         if not isinstance(body, dict) or body.get("role") != "supervisor":
             return _json_no_store({"error": "supervisor_role_required"}, status_code=403)
         r_seq = int(body["run_seq"]) if isinstance(body.get("run_seq"), int) else None
-        revealed = reveal_sandbox_vault(
-            preset_store, sandbox_id=sandbox_id, ts_ms=ts, run_seq=r_seq
-        )
+        try:
+            revealed = await asyncio.to_thread(
+                reveal_sandbox_vault, preset_store, sandbox_id=sandbox_id, ts_ms=ts, run_seq=r_seq
+            )
+        except AuditChainIntegrityError as chain_err:
+            code = 503 if chain_err.error_code == "audit_master_key_invalid" else 409
+            return _json_no_store(
+                {
+                    "error": chain_err.error_code,
+                    "broken_seq": chain_err.broken_seq,
+                    "fix": "POST /reset to start a fresh sandbox generation",
+                },
+                status_code=code,
+            )
         if revealed is None:
             return _json_no_store({"error": "no_preset_run"}, status_code=404)
         resp = _json_no_store(revealed)
@@ -347,15 +414,16 @@ def create_app(
             )
 
         ts = now_ms()
-        auth_res = _authorize_mutation(req, settings, authority, ts)
+        auth_res = await asyncio.to_thread(_authorize_mutation, req, settings, authority, ts)
         if isinstance(auth_res, JSONResponse):
             return auth_res
         sandbox_id, expires_ms, set_cookie = auth_res
-        gen = preset_store.current_generation(sandbox_id, ts)
+        gen = await asyncio.to_thread(preset_store.current_generation, sandbox_id, ts)
+        db_bytes_before = await asyncio.to_thread(preset_store.sandbox_db_bytes, sandbox_id)
 
-        masked = mask_bytes(input_bytes)
+        masked = await asyncio.to_thread(mask_bytes, input_bytes)
         try:
-            leak_gate(masked.masked_bytes, masked.vault)
+            verdict = await asyncio.to_thread(leak_gate, masked.masked_bytes, masked.vault)
         except LeakGateBlocked as leak_err:
             try:
                 custom_ring.record_custom_event(
@@ -391,6 +459,8 @@ def create_app(
         except RestorationError as rest_err:
             return _json_no_store({"error": rest_err.error_code}, status_code=422)
         rt_ok = verify_input_roundtrip(input_bytes, masked.masked_bytes, masked.vault)
+        if not rt_ok:
+            return _json_no_store({"error": "roundtrip_verification_failed"}, status_code=422)
         try:
             ring_entry = custom_ring.record_custom_event(
                 sandbox_id=sandbox_id,
@@ -401,11 +471,13 @@ def create_app(
                 input_bytes=len(input_bytes),
                 class_counts=masked.class_counts,
                 vault_for_hmac=masked.vault,
-                roundtrip_verified=rt_ok,
+                roundtrip_verified=True,
             )
         except CustomRingCapacityError as cap_err:
             return _json_no_store({"error": cap_err.error_code}, status_code=429)
 
+        db_bytes_after = await asyncio.to_thread(preset_store.sandbox_db_bytes, sandbox_id)
+        path_b_sqlite_delta = max(0, db_bytes_after - db_bytes_before)
         resp = _json_no_store(
             {
                 "not_a_model_run": True,
@@ -416,11 +488,21 @@ def create_app(
                 "masked_text": masked.masked_bytes.decode("utf-8"),
                 "rules_template_masked": rules_masked.decode("utf-8"),
                 "restored_rules_output": restored_rules.decode("utf-8"),
-                "roundtrip_exact": rt_ok,
+                "roundtrip_exact": True,
                 "resolved_tokens": resolved_n,
+                "spans_masked": len(masked.spans),
                 "class_counts": masked.class_counts,
+                "leak_gate_verdict": {
+                    "passed": verdict.passed,
+                    "vault_canaries_checked": verdict.vault_canaries_checked,
+                    "digit_substrings_checked": verdict.digit_substrings_checked,
+                    "residual_rules_checked": verdict.residual_rules_checked,
+                    "uncued_prose_guaranteed": False,
+                },
                 "hmac_ring_receipt": ring_entry,
-                "sqlite_bytes_written": 0,
+                "sqlite_bytes_written": path_b_sqlite_delta,
+                "sandbox_sqlite_size_delta_bytes": path_b_sqlite_delta,
+                "sandbox_path_a_db_bytes": db_bytes_after,
             }
         )
         if set_cookie:
@@ -430,11 +512,13 @@ def create_app(
     @app.post(f"{API_PREFIX}/reset")
     async def reset_sandbox(req: Request) -> JSONResponse:
         ts = now_ms()
-        auth_res = _authorize_mutation(req, settings, authority, ts)
+        auth_res = await asyncio.to_thread(_authorize_mutation, req, settings, authority, ts)
         if isinstance(auth_res, JSONResponse):
             return auth_res
         sandbox_id, _, set_cookie = auth_res
-        next_gen = reset_sandbox_db(preset_store, sandbox_id=sandbox_id, ts_ms=ts)
+        next_gen = await asyncio.to_thread(
+            reset_sandbox_db, preset_store, sandbox_id=sandbox_id, ts_ms=ts
+        )
         custom_ring.purge_sandbox(sandbox_id)
         resp = _json_no_store({"status": "reset", "next_generation": next_gen})
         if set_cookie:
@@ -458,9 +542,9 @@ def create_app(
                 return Response(
                     content=gzip.compress(hit[0], compresslevel=6),
                     media_type=hit[1],
-                    headers={"Content-Encoding": "gzip"},
+                    headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
                 )
-            return Response(content=hit[0], media_type=hit[1])
+            return Response(content=hit[0], media_type=hit[1], headers={"Vary": "Accept-Encoding"})
 
         @app.get(f"{ROUTE_PREFIX}/{{asset_path:path}}", include_in_schema=False)
         async def route_asset(asset_path: str, req: Request) -> Response:
@@ -473,8 +557,8 @@ def create_app(
                 return Response(
                     content=gzip.compress(hit[0], compresslevel=6),
                     media_type=hit[1],
-                    headers={"Content-Encoding": "gzip"},
+                    headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
                 )
-            return Response(content=hit[0], media_type=hit[1])
+            return Response(content=hit[0], media_type=hit[1], headers={"Vary": "Accept-Encoding"})
 
     return app

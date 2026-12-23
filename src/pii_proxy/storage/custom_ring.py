@@ -1,4 +1,4 @@
-"""Bounded RAM-only ephemeral HMAC audit ring for visitor custom text (ADR 009 F-08)."""
+"""Bounded RAM-only ephemeral HMAC audit ring for visitor custom text (docs/adr/004)."""
 
 from __future__ import annotations
 

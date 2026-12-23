@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from pii_proxy.engine.escape import TOKEN_LIKE_RE, escape_literals
-from pii_proxy.engine.leak_gate import leak_gate
-from pii_proxy.engine.mask import mask_bytes, resolve_overlaps
+from pii_proxy.engine.leak_gate import blank_exact_vault_tokens, leak_gate
+from pii_proxy.engine.mask import assemble_masked_result, mask_bytes, resolve_overlaps
 from pii_proxy.engine.patterns import detect_candidates
 from pii_proxy.engine.restore import (
     restore_outbound,
@@ -49,6 +49,8 @@ __all__ = [
     "RestorationError",
     "VaultSpan",
     "aba_routing_valid",
+    "assemble_masked_result",
+    "blank_exact_vault_tokens",
     "build_rules_summary",
     "calendar_date_valid",
     "claim_id_valid",

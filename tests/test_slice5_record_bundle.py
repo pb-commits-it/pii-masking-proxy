@@ -1,4 +1,4 @@
-"""Slice 5 pre-replay commitments, loopback recorder, bundle exporter, and canary/tamper tests."""
+"""Pre-replay commitments, loopback recorder, bundle exporter, and canary/tamper tests."""
 
 from __future__ import annotations
 

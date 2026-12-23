@@ -1,21 +1,21 @@
 {
   "source": "pb-commits-it/field-kit",
   "package": "@field-kit/design",
-  "commit": "4c93048830f04846f525746f1b6e765e60431bca",
+  "commit": "a801186ea01253c7c939ae8b43dfba0ba7b5b558",
   "entries": [
     {
       "path": "web/vendor/field-kit-design/README.md",
-      "sha256": "6479dffe0e6916fdbdc57ac62d63fe71b2675badc7606fb42ce380b41843ff7d",
-      "git_blob_sha1": "f2edd9cd5154677a9faf19e6c31794103591de35",
+      "sha256": "5e2ac5737970763c89a1e8ca6a15c2819b0885d10b640c68aa57a0ab24ed7f2f",
+      "git_blob_sha1": "bdb993fdc1e8f8f66087f1440ec41843b197b14a",
       "origin": "upstream_exact",
-      "upstream_git_blob_sha1": "f2edd9cd5154677a9faf19e6c31794103591de35"
+      "upstream_git_blob_sha1": "bdb993fdc1e8f8f66087f1440ec41843b197b14a"
     },
     {
       "path": "web/vendor/field-kit-design/css/base.css",
-      "sha256": "6dcac46163437af30562ce8308149c0b3502244b72d93987539551be071c04d6",
-      "git_blob_sha1": "59ff308d323812b80a23f607fbdf3edca8a418c9",
+      "sha256": "0ba9af2ac7110e9bf999324e9a99916c9ef90c73dfc928e498a4728a4bd78ccd",
+      "git_blob_sha1": "83e14293178a7b2f9fe39e31f1ae88ec84af8ba6",
       "origin": "upstream_exact",
-      "upstream_git_blob_sha1": "59ff308d323812b80a23f607fbdf3edca8a418c9"
+      "upstream_git_blob_sha1": "83e14293178a7b2f9fe39e31f1ae88ec84af8ba6"
     },
     {
       "path": "web/vendor/field-kit-design/css/fonts.css",
@@ -47,10 +47,10 @@
     },
     {
       "path": "web/vendor/field-kit-design/css/tokens.css",
-      "sha256": "67508431063f7220b96685b5afbbf6ec84a2d0baf7901d99b77401c5b214b927",
-      "git_blob_sha1": "b06551415d73d5e87c93a9efff6562fe150d58e9",
+      "sha256": "cd95de843d719834a9d3a06c538357b2341464903b97abe4b1c5f7b9bb93a25f",
+      "git_blob_sha1": "4bbca7ceab2218332b87107717fbcee797cbfa09",
       "origin": "upstream_exact",
-      "upstream_git_blob_sha1": "b06551415d73d5e87c93a9efff6562fe150d58e9"
+      "upstream_git_blob_sha1": "4bbca7ceab2218332b87107717fbcee797cbfa09"
     },
     {
       "path": "web/vendor/field-kit-design/dist/clients.d.ts",
@@ -138,14 +138,14 @@
     },
     {
       "path": "web/vendor/field-kit-design/dist/tokens.d.ts",
-      "sha256": "f5c4ffa873224b923edf24647f9f63f49559f1f49a408b8275d4a32f6ff0e70a",
-      "git_blob_sha1": "db9c93eb64d00f55c39cb3209f0f2799e374f14e",
+      "sha256": "8b37725a90cbb49712a290316b8a40457c01f272ce9a9b54112c10eb57048f3a",
+      "git_blob_sha1": "da8f27af59019f5206d4671915ca7da8156479e9",
       "origin": "compiled_from_upstream_src"
     },
     {
       "path": "web/vendor/field-kit-design/dist/tokens.js",
-      "sha256": "de280934f78fa400bf8617303bbf86f4015b1599f54de067d431bea2faa420c6",
-      "git_blob_sha1": "ebd00a2d0328a2a8b9c397ccfca02773180c518f",
+      "sha256": "e1f2fbb5fa931ad7a77dc36f912efa39f5449e76233c2373f2c9378c209e8601",
+      "git_blob_sha1": "591cb4bc78aa06b7ba727de06abc3aba126c636d",
       "origin": "compiled_from_upstream_src"
     },
     {
@@ -232,8 +232,8 @@
     },
     {
       "path": "web/vendor/field-kit-design/package.json",
-      "sha256": "24f6adc849feb36d041f7f0f64c79fc2efe39f33c23ce36fb8406f574549ba46",
-      "git_blob_sha1": "3b576366bd9fcf336cc443565cbe80f9184e4228",
+      "sha256": "50199ef2ccac60461de2879d838ce38736a46defd0d2eebbbb9773d9c21a8b5e",
+      "git_blob_sha1": "c504474bdf23f6d8ff658c40f218f9cf075790ec",
       "origin": "upstream_runtime_manifest",
       "upstream_git_blob_sha1": "2459a4b296d491ffb229fdbdfa234efc39f66905"
     },
@@ -358,10 +358,10 @@
     },
     {
       "path": "web/vendor/field-kit-design/tokens/tokens.json",
-      "sha256": "7523406eb6a31d7f32cc4caa8eb3801a3f8ea91af2756039639304621feeaef4",
-      "git_blob_sha1": "793232e91e58554849ac1956cfe800b09ebc5800",
+      "sha256": "5352396418f31db0b6f1359006682137985e8294c25f81e263204c06e113618b",
+      "git_blob_sha1": "41e9789cd215e296e14ffb230c545e588e166851",
       "origin": "upstream_exact",
-      "upstream_git_blob_sha1": "793232e91e58554849ac1956cfe800b09ebc5800"
+      "upstream_git_blob_sha1": "41e9789cd215e296e14ffb230c545e588e166851"
     }
   ],
   "typescript_compiler": "5.9.3"

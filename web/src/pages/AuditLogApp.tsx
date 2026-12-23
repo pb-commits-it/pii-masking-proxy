@@ -62,10 +62,11 @@ export function AuditLogBody(props: AuditBodyProps) {
               Redacted token vault, chain verification &amp; leak-block receipt
             </h1>
             <p className="lead">
-              Synthetic presets persist an append-only SHA-256 hash chain in the visitor&apos;s
-              isolated sandbox database (<span className="mono">v1/&lt;sandbox_id&gt;_&lt;gen&gt;.db</span>
-              ). Raw surface spans stay redacted by default, supervisor reveal is itself audited,
-              and any outbound leak attempt halts fail-closed with a permanent block receipt.
+              Synthetic presets persist an append-only SHA-256 + keyed HMAC audit chain in the
+              visitor&apos;s isolated sandbox database (
+              <span className="mono">v1/&lt;sandbox_id&gt;_&lt;gen&gt;.db</span>). Raw surface spans
+              stay redacted by default, demo supervisor reveal is itself audited, and any outbound
+              leak attempt halts fail-closed with a permanent block receipt.
             </p>
           </div>
           <div className="badge-row">
@@ -127,7 +128,7 @@ export function AuditLogBody(props: AuditBodyProps) {
 
         <div className="workbench-controls">
           <div className="filter-bar" role="group" aria-label="Sandbox vault role gate">
-            <span className="eyebrow">Role view:</span>
+            <span className="eyebrow">Demo role toggle:</span>
             <button
               type="button"
               id="btn-role-adjuster"
@@ -171,7 +172,7 @@ export function AuditLogBody(props: AuditBodyProps) {
           </div>
         </div>
 
-        <div className="btn-row" style={{ marginBottom: '16px' }}>
+        <div className="btn-row mb-16">
           <button
             type="button"
             id="btn-audit-seed-p04"
@@ -188,7 +189,7 @@ export function AuditLogBody(props: AuditBodyProps) {
             disabled={!liveConnected}
             onClick={() => props.onInjectLiveFault?.()}
           >
-            Inject fault CLM-FAULT-09 (HTTP 422)
+            probe smuggled literal (HTTP 422)
           </button>
           <button
             type="button"
@@ -254,11 +255,17 @@ export function AuditLogBody(props: AuditBodyProps) {
                     <th scope="row">
                       <span className="tok-pill">{vt.token}</span>
                     </th>
-                    <td>{vt.entity_class}</td>
-                    <td className="mono">{vt.offsets.join(', ')}</td>
-                    <td className="mono">{vt.spans_count}</td>
-                    <td className="mono">{vt.span_hmac}</td>
-                    <td>
+                    <td data-label="Entity class">{vt.entity_class}</td>
+                    <td className="mono" data-label="UTF-8 offsets">
+                      {vt.offsets.join(', ')}
+                    </td>
+                    <td className="mono" data-label="Spans">
+                      {vt.spans_count}
+                    </td>
+                    <td className="mono" data-label="Keyed HMAC">
+                      {vt.span_hmac}
+                    </td>
+                    <td data-label="Surface">
                       {roleView === 'supervisor' && vt.surface_text ? (
                         <span className="restored-span">{vt.surface_text}</span>
                       ) : (
@@ -312,15 +319,19 @@ export function AuditLogBody(props: AuditBodyProps) {
                       <th scope="row" className="mono">
                         #{String(e.seq).padStart(3, '0')}
                       </th>
-                      <td>
+                      <td data-label="Event kind">
                         <span className={badgeClassForKind(e.event_kind)}>{e.event_kind}</span>
                       </td>
-                      <td className="mono">
+                      <td className="mono" data-label="Role / run">
                         {e.actor_role} · run {e.run_seq ?? 0}
                       </td>
-                      <td>{e.summary ?? e.counts_json}</td>
-                      <td className="mono">{shortHash(e.prev_hash)}</td>
-                      <td className="mono">{shortHash(e.entry_hash)}</td>
+                      <td data-label="Summary">{e.summary ?? e.counts_json}</td>
+                      <td className="mono" data-label="prev_hash">
+                        {shortHash(e.prev_hash)}
+                      </td>
+                      <td className="mono" data-label="entry_hash">
+                        {shortHash(e.entry_hash)}
+                      </td>
                     </tr>
                   );
                 })}
@@ -331,20 +342,19 @@ export function AuditLogBody(props: AuditBodyProps) {
 
         <div className="leak-receipt-sheet" aria-labelledby="leak-rec-h">
           <div>
-            <p className="eyebrow" style={{ color: 'var(--wg-accent-ink)' }}>
+            <p className="eyebrow eyebrow-accent">
               Fail-Closed Leak-Block Receipt (CLM-FAULT-09)
             </p>
-            <h3 id="leak-rec-h" className="h-sec" style={{ marginTop: '6px' }}>
+            <h3 id="leak-rec-h" className="h-sec mt-6">
               What happens if a primary rule misses an identifier
             </h3>
-            <p className="muted" style={{ marginTop: '10px' }}>
-              In CI fault-injection control <span className="mono">CLM-FAULT-09</span>, the primary
-              SSN rule is disabled on a synthetic claim containing{' '}
-              <span className="mono">384-\n00-9182</span>. Before any bundle lookup or rules step
-              executes, the independent outbound leak gate catches{' '}
-              <span className="mono">RES_SSN_3_2_4_WRAP</span>:
+            <p className="muted mt-10">
+              In CI fault-injection control <span className="mono">CLM-FAULT-09</span>, primary SSN
+              detection is disabled on synthetic claim <span className="mono">P-04</span>. Before
+              any bundle lookup or rules step executes, the separate lexical leak scanner catches
+              the unmasked 3-2-4 SSN pattern:
             </p>
-            <ul style={{ marginTop: '12px', display: 'grid', gap: '8px', fontSize: '14.5px' }}>
+            <ul className="leak-list">
               <li>
                 <strong>1. Immediate halt:</strong> Returns{' '}
                 <span className="mono">HTTP 422 · outbound_leak_blocked</span>.
@@ -527,9 +537,10 @@ export function AuditLogApp(props: {
           );
         }}
         onInjectLiveFault={() => {
-          void postJsonApi('/presets/P-04/run', { fault_control: 'CLM-FAULT-09' }).then((r) => {
+          void postJsonApi('/custom/mask-preview', {
+            text: 'Note from claimant: [SSN_384009182] is my number.',
+          }).then((r) => {
             if (r.status === 422) setLiveReceipt(r.data);
-            return refreshLiveAudit(false);
           });
         }}
         onResetLive={() => {

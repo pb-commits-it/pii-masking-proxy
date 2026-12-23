@@ -28,12 +28,19 @@ const walkthrough = JSON.parse(
     'utf8',
   ),
 );
+const oodEval = JSON.parse(
+  readFileSync(
+    resolve(rootDir, 'data/eval/ood-eval-report.v1.json'),
+    'utf8',
+  ),
+);
 
 const dataset = {
   schema: 'claims.workbench-dataset.v1',
   corpus_manifest: corpusManifest,
   bundle: walkthrough.bundle,
   benchmark,
+  ood_eval: oodEval,
   entity_classes: walkthrough.entity_classes,
   strata: walkthrough.strata,
   presets: walkthrough.presets,

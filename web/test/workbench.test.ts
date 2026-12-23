@@ -7,7 +7,7 @@ import {
 import { tokenizeHighlightSegments } from '../src/highlight.ts';
 import { renderPageHtml } from '../src/prerender-entry.tsx';
 
-describe('slice 6 workbench WebCrypto digest, audit chain, and SSR prerender', () => {
+describe('workbench WebCrypto digest, audit chain, and SSR prerender', () => {
   it('computes WebCrypto SHA-256 and detects 1-byte audit chain tamper', async () => {
     const emptySha = await sha256HexBytes(new Uint8Array(0));
     expect(emptySha).toBe(

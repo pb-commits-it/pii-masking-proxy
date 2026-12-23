@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import ipaddress
+import logging
 import os
 import resource
 import socket
@@ -45,10 +46,11 @@ def sd_notify(message: str) -> bool:
 
 
 def is_loopback_host(host: str) -> bool:
+    clean = host[1:-1] if host.startswith("[") and host.endswith("]") else host
     try:
-        return ipaddress.ip_address(host).is_loopback
+        return ipaddress.ip_address(clean).is_loopback
     except ValueError:
-        return host == "localhost"
+        return clean == "localhost"
 
 
 def activated_unix_socket() -> int:
@@ -100,9 +102,10 @@ def build_server_app(ns: argparse.Namespace) -> tuple[FastAPI, uvicorn.Config]:
     host = ""
     port = 0
     if ns.listen:
-        host, _, port_s = ns.listen.rpartition(":")
-        if not is_loopback_host(host) or not port_s.isdigit():
+        raw_host, _, port_s = ns.listen.rpartition(":")
+        if not is_loopback_host(raw_host) or not port_s.isdigit():
             raise SystemExit("Refusing to listen on non-loopback address")
+        host = raw_host[1:-1] if raw_host.startswith("[") and raw_host.endswith("]") else raw_host
         port = int(port_s)
 
     behind_nginx = bool(ns.uds is not None or ns.socket_activation)
@@ -123,11 +126,19 @@ def build_server_app(ns: argparse.Namespace) -> tuple[FastAPI, uvicorn.Config]:
             async def ticker() -> None:
                 while True:
                     await asyncio.sleep(ns.self_tick)
-                    ts = now_ms()
-                    await asyncio.to_thread(sweep_expired_dbs, preset_store, ts_ms=ts)
-                    custom_ring.sweep(ts)
-                    if authority is not None:
-                        await asyncio.to_thread(authority.sweep, ts)
+                    try:
+                        ts = now_ms()
+                        await asyncio.to_thread(sweep_expired_dbs, preset_store, ts_ms=ts)
+                        custom_ring.sweep(ts)
+                        if authority is not None:
+                            await asyncio.to_thread(authority.sweep, ts)
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as exc:
+                        logging.getLogger("pii_proxy.serve").warning(
+                            "background sweep error: %s", type(exc).__name__
+                        )
+                        continue
 
             tasks.append(asyncio.create_task(ticker()))
         sd_notify("READY=1")
