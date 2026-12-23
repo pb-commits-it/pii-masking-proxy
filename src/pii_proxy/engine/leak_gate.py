@@ -56,10 +56,16 @@ _RES_SSN_CUED9_RE = compile_re2(
 _RES_EMAIL_RE = compile_re2(r"[A-Za-z0-9._%+-]{1,64}\s?@\s?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 _RES_9DIGIT_RE = compile_re2(r"\b([0-9]{9})\b")
 _RES_10DIGIT_RE = compile_re2(r"\b([12][0-9]{9})\b")
+_RES_ADDR_BROAD_RE = compile_re2(
+    r"\b[0-9]{1,6}\s+[^,\r\n]{3,60},\s*(?:[^,\r\n]{2,32},\s*)?([A-Z]{2})\s+([0-9]{5}(?:-[0-9]{4})?)\b"
+)
 _DATE_YEAR_SCRUB_RE = compile_re2(
     r"\b((?:19|20)[0-9]{2})-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])\b|"
     r"\b(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12][0-9]|3[01])/((?:19|20)[0-9]{2})\b"
 )
+_CURRENCY_SCRUB_RE = compile_re2(r"\$[0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{2})?")
+_NUMERIC_RUN_RE = compile_re2(r"[0-9]{4,}")
+_CONTIG_DIGITS_RE = compile_re2(r"[0-9]{4,}")
 
 
 def _blank_tokens(masked_bytes: bytes) -> bytes:
@@ -71,29 +77,34 @@ def _blank_tokens(masked_bytes: bytes) -> bytes:
 
 
 def _sensitive_digit_windows(cls: str, surface: bytes) -> set[str]:
-    norm = normalize_ocr_digits(surface.decode("utf-8", errors="ignore"))
-    if cls in ("CLM", "MED") and "-" in norm:
-        parts = [p for p in norm.split("-") if any(ch.isdigit() for ch in p)]
-        if len(parts) >= 2 and len(parts[0]) == 4 and parts[0].isdigit():
-            yr = int(parts[0])
-            if 1990 <= yr <= 2035:
-                parts = parts[1:]
-        raw_runs = ["".join(ch for ch in p if ch.isdigit()) for p in parts]
-    else:
-        raw_runs = ["".join(ch for ch in norm if ch.isdigit())]
+    joined = surface.replace(b"-\r\n", b"-").replace(b"-\n", b"-")
+    norm = normalize_ocr_digits(joined.decode("utf-8", errors="ignore"))
+    blocks = [m.group(0).decode("ascii") for m in _CONTIG_DIGITS_RE.finditer(norm.encode("utf-8"))]
+    filtered: list[str] = []
+    for blk in blocks:
+        if cls in ("CLM", "MED") and len(blk) == 4 and 1990 <= int(blk) <= 2035:
+            continue
+        filtered.append(blk)
     windows: set[str] = set()
-    for run in raw_runs:
-        if len(run) >= 4:
-            for idx in range(len(run) - 3):
-                windows.add(run[idx : idx + 4])
+    for run in filtered:
+        windows.add(run[-4:])
+        for idx in range(len(run) - 3):
+            win = run[idx : idx + 4]
+            if win.count("0") < 3:
+                windows.add(win)
     return windows
 
 
 def _check_vault_canaries(unmasked: bytes, vault: Mapping[str, bytes]) -> tuple[int, int]:
     unmasked_str = unicodedata.normalize("NFKC", unmasked.decode("utf-8", errors="ignore"))
     folded = unmasked_str.casefold()
-    scrubbed_dates = _DATE_YEAR_SCRUB_RE.sub(b"          ", unmasked)
-    compact_digits = "".join(ch for ch in scrubbed_dates.decode("utf-8", "ignore") if ch.isdigit())
+    joined_unmasked = unmasked.replace(b"-\r\n", b"-").replace(b"-\n", b"-")
+    scrubbed = _CURRENCY_SCRUB_RE.sub(
+        b"        ", _DATE_YEAR_SCRUB_RE.sub(b"          ", joined_unmasked)
+    )
+    num_runs: list[tuple[int, int, str]] = [
+        (m.start(), m.end(), m.group(0).decode("ascii")) for m in _NUMERIC_RUN_RE.finditer(scrubbed)
+    ]
 
     canaries = 0
     digit_checks = 0
@@ -121,15 +132,14 @@ def _check_vault_canaries(unmasked: bytes, vault: Mapping[str, bytes]) -> tuple[
         if cls in ("SSN", "BANK", "PHN", "CLM", "MED"):
             for win in sorted(_sensitive_digit_windows(cls, surface)):
                 digit_checks += 1
-                if win in compact_digits:
-                    bpos = unmasked.find(win.encode("ascii"))
-                    off = (bpos, bpos + 4) if bpos >= 0 else (0, min(4, len(unmasked)))
-                    raise LeakGateBlocked(
-                        triggered_gate="vault_canary_check",
-                        entity_class=cls,
-                        residual_rule_id="CANARY_DIGIT_SPAN_GE4",
-                        masked_byte_offset=off,
-                    )
+                for r_start, r_end, r_digits in num_runs:
+                    if len(r_digits) >= 4 and win in r_digits:
+                        raise LeakGateBlocked(
+                            triggered_gate="vault_canary_check",
+                            entity_class=cls,
+                            residual_rule_id="CANARY_DIGIT_SPAN_GE4",
+                            masked_byte_offset=(r_start, r_end),
+                        )
     return canaries, digit_checks
 
 
@@ -216,7 +226,7 @@ def leak_gate(masked_bytes: bytes, vault: Mapping[str, bytes]) -> LeakGateVerdic
             ):
                 block("DOB", "RES_DOB_WRITTEN", m.start(), m.end())
 
-    for rx in (ADDR_STREET_RE, ADDR_POBOX_RE):
+    for rx in (ADDR_STREET_RE, ADDR_POBOX_RE, _RES_ADDR_BROAD_RE):
         for m in rx.finditer(unmasked):
             if usps_state_zip_valid(m.group(1).decode(), m.group(2).decode()):
                 block("ADDR", "RES_ADDR_USPS_ZIP", m.start(), m.end())

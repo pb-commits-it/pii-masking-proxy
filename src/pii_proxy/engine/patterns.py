@@ -36,11 +36,11 @@ ADDR_STREET_RE = compile_re2(
     r"(?:Ave(?:nue)?|St(?:reet)?|Rd|Road|Blvd|Boulevard|Dr(?:ive)?|Ln|Lane|Ct|Court|"
     r"Pl(?:ace)?|Way|Pkwy|Parkway|Cir(?:cle)?|Ter(?:race)?|Hwy|Highway)\.?"
     r"(?:,?\s+(?:(?:Apt|Suite|Ste|Unit|#)\.?\s*[0-9A-Za-z-]+))?,?[\s\n]+"
-    r"\p{Lu}[\p{Ll}\p{M}.'\x{2019} -]{1,28},\s+([A-Z]{2})\s+([0-9]{5}(?:-[0-9]{4})?)\b"
+    r"\p{Lu}[\p{Lu}\p{Ll}\p{M}.'\x{2019} -]{1,28},\s+([A-Z]{2})\s+([0-9]{5}(?:-[0-9]{4})?)\b"
 )
 ADDR_POBOX_RE = compile_re2(
     r"(?i:\bP\.?\s*O\.?\s+Box)\s+[0-9]{1,7},?[\s\n]+"
-    r"\p{Lu}[\p{Ll}\p{M}.'\x{2019} -]{1,28},\s+([A-Z]{2})\s+([0-9]{5}(?:-[0-9]{4})?)\b"
+    r"\p{Lu}[\p{Lu}\p{Ll}\p{M}.'\x{2019} -]{1,28},\s+([A-Z]{2})\s+([0-9]{5}(?:-[0-9]{4})?)\b"
 )
 EMAIL_STD_RE = compile_re2(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{2,190}\.[A-Za-z]{2,16}")
 EMAIL_OCR_RE = compile_re2(

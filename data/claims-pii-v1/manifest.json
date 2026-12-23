@@ -1,0 +1,26 @@
+{
+  "counts": {
+    "benchmark_total": 500,
+    "development": 100,
+    "held_out": 400,
+    "presets": 24
+  },
+  "digests": {
+    "development_jsonl_sha256": "19fe1d0c615e337ce9dec105aee44e76fcef220977aba027cd510cee26bcd0ef",
+    "held_out_jsonl_sha256": "b881255b6f82afade781f4a1aa55f86ac9f475ad6bb24da10ad98f30ab6efb20",
+    "presets_jsonl_sha256": "76738e4ee817d33878f31c359899ddb6b5bb201985d68fbfdd1dc47c8d5b839d"
+  },
+  "manifest_sha256": "9862bcec4b10179d46d9bf4cf1bcdee1944cdcbb6bf2ec046a764607ba436261",
+  "oracle": {
+    "checked_documents": 524,
+    "checked_gold_spans": 5326,
+    "manifest_sha256": "9862bcec4b10179d46d9bf4cf1bcdee1944cdcbb6bf2ec046a764607ba436261",
+    "schema": "claims.pii-oracle-receipt.v1",
+    "split_disjoint": true,
+    "template_families_disjoint": true,
+    "valid": true
+  },
+  "public_seed": 20260601,
+  "schema": "claims.pii-corpus.v1",
+  "seed_name": "claims-pii-v1"
+}
