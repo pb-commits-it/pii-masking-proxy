@@ -23,10 +23,12 @@ from pii_proxy.record import (
     verify_bundle,
     verify_commitments_file,
 )
+from pii_proxy.walkthrough_data import build_presets_walkthrough
 
 DEFAULT_CORPUS_MANIFEST = Path("data/claims-pii-v1/manifest.json")
 DEFAULT_BENCHMARK_REPORT = Path("data/claims-pii-v1/benchmark-held-out.v1.json")
 DEFAULT_COMMITMENTS_PATH = Path("commitments/pre-replay.json")
+DEFAULT_WALKTHROUGH_PATH = Path("data/claims-pii-v1/presets-walkthrough.v1.json")
 
 
 def _write_canonical_json(path: Path, doc: dict[str, Any]) -> None:
@@ -74,6 +76,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_ver = sub.add_parser("verify-bundle", help="Verify bundle digests, zero canaries, and scores")
     p_ver.add_argument("manifest", type=Path)
+
+    p_wt = sub.add_parser("export-walkthrough", help="Build or verify static walkthrough JSON")
+    p_wt.add_argument("--check", action="store_true")
+    p_wt.add_argument("--path", type=Path, default=DEFAULT_WALKTHROUGH_PATH)
+    p_wt.add_argument("--write", action="store_true")
     return parser
 
 
@@ -156,6 +163,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     if ns.command == "verify-bundle":
         res = verify_bundle(ns.manifest)
         print(json.dumps(res, sort_keys=True))
+        return 0
+    if ns.command == "export-walkthrough":
+        wt_doc = build_presets_walkthrough()
+        if ns.write:
+            _write_canonical_json(ns.path, wt_doc)
+        if ns.check and (
+            not ns.path.is_file() or json.loads(ns.path.read_text(encoding="utf-8")) != wt_doc
+        ):
+            raise SystemExit("Walkthrough JSON mismatch")
+        print(json.dumps({"presets": len(wt_doc["presets"]), "status": "OK"}))
         return 0
     return 0
 

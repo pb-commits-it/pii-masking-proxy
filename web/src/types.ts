@@ -1,0 +1,150 @@
+export type ScreenKey = 'overview' | 'inspector' | 'audit-log' | 'method';
+
+export interface CiPair {
+  point: number;
+  ci95_wilson?: [number, number];
+  ci95_cluster_bootstrap?: [number, number];
+}
+
+export interface Prf1Block {
+  tp: number;
+  fp: number;
+  fn: number;
+  precision: { point: number; ci95_cluster_bootstrap: [number, number] };
+  recall: { point: number; ci95_cluster_bootstrap: [number, number] };
+  f1: { point: number; ci95_cluster_bootstrap: [number, number] };
+}
+
+export interface BenchmarkReport {
+  schema: string;
+  method: string;
+  split: string;
+  corpus_manifest_sha256: string;
+  bootstrap_resamples: number;
+  denominator: number;
+  outbound_leak_count: number;
+  outbound_leak_blocked_documents: number;
+  zero_leak_documents: number;
+  outbound_leak_rate: { point: number; ci95_wilson: [number, number] };
+  zero_leak_rate: { point: number; ci95_wilson: [number, number] };
+  input_roundtrip_exact_count: number;
+  input_roundtrip_rate: { point: number; ci95_wilson: [number, number] };
+  rules_restoration_exact_count: number;
+  fault_injection_controls: { total: number; caught: number; catch_rate: number };
+  micro: Prf1Block;
+  by_class: Record<string, Prf1Block>;
+  by_stratum: Record<
+    string,
+    {
+      label: string;
+      documents: number;
+      outbound_leaks: number;
+      tp: number;
+      fp: number;
+      fn: number;
+      precision: number;
+      recall: number;
+      f1: number;
+    }
+  >;
+  deterministic_core_sha256: string;
+  latency_ms: { p50: number; p95: number; p99: number; note: string };
+}
+
+export interface EntityClassMeta {
+  code: string;
+  token: string;
+  domain: 'identity' | 'policy' | 'clinical';
+  label: string;
+  scope: string;
+  detector: string;
+  validator: string;
+}
+
+export interface StratumSpec {
+  key: string;
+  label: string;
+  hard_case: string;
+  held_out: number;
+  dev: number;
+  presets: number;
+}
+
+export interface PresetWalkthroughItem {
+  preset_id: string;
+  stratum: string;
+  stratum_label: string;
+  title: string;
+  raw_text: string;
+  raw_sha256: string;
+  masked_text: string;
+  masked_sha256: string;
+  outbound_masked_note: string;
+  restored_note: string;
+  restored_sha256: string;
+  unique_entities: number;
+  total_spans: number;
+  resolved_tokens: number;
+  class_counts: Record<string, number>;
+  raw_surfaces: string[];
+}
+
+export interface AuditEntryInput {
+  seq: number;
+  ts_ms: number;
+  run_seq: number | null;
+  event_kind: string;
+  actor_role: string;
+  counts_json: string;
+  payload_sha256: string;
+  prev_hash: string;
+  entry_hash: string;
+  summary?: string;
+}
+
+export interface SampleVaultToken {
+  token: string;
+  entity_class: string;
+  offsets: string[];
+  spans_count: number;
+  span_hmac: string;
+  surface_text: string;
+}
+
+export interface WorkbenchDataset {
+  schema: string;
+  corpus_manifest: {
+    seed_name: string;
+    public_seed: number;
+    manifest_sha256: string;
+    counts: { development: number; held_out: number; presets: number; benchmark_total: number };
+  };
+  bundle: {
+    bundle_sha256: string;
+    schema: string;
+    recorded: boolean;
+    label: string;
+  };
+  benchmark: BenchmarkReport;
+  entity_classes: EntityClassMeta[];
+  strata: StratumSpec[];
+  presets: PresetWalkthroughItem[];
+  sample_audit: {
+    preset_id: string;
+    vault_tokens: SampleVaultToken[];
+    audit_entries: AuditEntryInput[];
+    leak_receipt: Record<string, unknown>;
+  };
+}
+
+export interface LiveSandboxState {
+  connected: boolean;
+  sessionPresent: boolean;
+  generation: number;
+  auditEntryCount: number;
+}
+
+declare global {
+  const __PINNED_LATEST_SHA256__: string;
+  const __PINNED_WORKBENCH_DATASET_SHA256__: string;
+}
