@@ -1,0 +1,10 @@
+{
+  "commit": "4c93048830f04846f525746f1b6e765e60431bca",
+  "files": {
+    "python/fieldkit/session.py": {
+      "sha256": "8c405d436d832b70e51a592d9a3f344277f22425db2a933966298e01494e3ec0",
+      "to": "src/pii_proxy/_vendor/fieldkit_session.py"
+    }
+  },
+  "source": "field-kit"
+}

@@ -1,0 +1,35 @@
+[Unit]
+Description=Field Project 06 PII Masking Proxy (Weatherglass Mutual demo)
+Requires=field-pii-masking-proxy.socket
+After=field-pii-masking-proxy.socket
+
+[Service]
+Type=notify
+Slice=field.slice
+User=field-pii-masking-proxy
+Group=field-pii-masking-proxy
+RuntimeDirectory=field/pii-masking-proxy
+RuntimeDirectoryMode=0750
+StateDirectory=field/pii-masking-proxy
+StateDirectoryMode=0750
+WorkingDirectory=/opt/field/pii-masking-proxy
+ExecStart=/opt/field/pii-masking-proxy/.venv/bin/python -m pii_proxy.serve --state-dir /var/lib/field/pii-masking-proxy --socket-activation --origin https://field.drbee.me
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+LimitCORE=0
+ReadWritePaths=/var/lib/field/pii-masking-proxy
+UMask=0027
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,209 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 820" width="1200" height="820" role="img" aria-labelledby="p06-arch-t p06-arch-d">
+<title id="p06-arch-t">Project 06 pii-masking-proxy: split-boundary architecture, preset vs visitor paths, and offline recording</title>
+<desc id="p06-arch-d">Three lanes. Lane 1: Offline build and recording. Public seed claims-pii-v1 generates 500 benchmark claims (100 dev, 400 held-out) plus 24 UI presets; Qwen3-8B on loopback 127.0.0.1 records llm.chat.v1 responses strictly over masked tokens into an immutable content-addressed bundle verified by field-kit. Lane 2: Live sandboxed service behind nginx and Unix socket under field.slice, validated by project 7 SessionAuthority; Path A stores synthetic preset vaults and a hash-chained audit ledger in per-sandbox SQLite, while Path B processes visitor text up to 2,048 bytes in bounded RAM only with deterministic rules and an ephemeral HMAC ring. Both paths enforce the fail-closed outbound leak gate and byte-exact restoration. Lane 3: Untrusted model boundary (presets replay recorded llm.chat.v1; visitor text never calls a model) and ADR 010 standalone walkthrough.sh plus static degraded fallback.</desc>
+<style>
+@font-face{font-family:"Newsreader";font-weight:400 600;src:url(../screens/assets/fonts/newsreader-var.woff2) format("woff2")}
+@font-face{font-family:"Instrument Sans";font-weight:400 700;src:url(../screens/assets/fonts/instrumentsans-var.woff2) format("woff2")}
+@font-face{font-family:"Martian Mono";font-weight:300 600;src:url(../screens/assets/fonts/martianmono-var.woff2) format("woff2")}
+.bg{fill:#f5f6f8}
+.grid{stroke:#dce2ea;stroke-width:1}
+.lane-n{fill:#1f3354;stroke:#1f3354;stroke-width:1.5}
+.lane-nt{font:600 12px "Martian Mono",ui-monospace,monospace;fill:#ffffff}
+.lane-h{font:600 21px "Newsreader",Georgia,serif;fill:#1f3354}
+.lane-sub{font:400 10.5px "Martian Mono",ui-monospace,monospace;fill:#42526b;letter-spacing:.02em}
+.box{fill:#ffffff;stroke:#1f3354;stroke-width:2}
+.box-soft{fill:#edf1f6;stroke:#1f3354;stroke-width:1.6}
+.box-navy{fill:#1f3354;stroke:#1f3354;stroke-width:2}
+.box-red{fill:#fff5f3;stroke:#b8402f;stroke-width:2.2}
+.zone-ram{fill:rgba(31,51,84,.035);stroke:#1f3354;stroke-width:1.8;stroke-dasharray:7 5}
+.zone-priv{fill:rgba(184,64,47,.04);stroke:#b8402f;stroke-width:2;stroke-dasharray:8 5}
+.wall{stroke:#b8402f;stroke-width:3.2;stroke-dasharray:10 5}
+.bh{font:700 13.5px "Instrument Sans",system-ui,sans-serif;fill:#1f3354;letter-spacing:.03em;text-transform:uppercase}
+.bh-w{font:700 13.5px "Instrument Sans",system-ui,sans-serif;fill:#ffffff;letter-spacing:.03em;text-transform:uppercase}
+.bh-r{font:700 13.5px "Instrument Sans",system-ui,sans-serif;fill:#9e3122;letter-spacing:.03em;text-transform:uppercase}
+.t{font:400 12.5px "Instrument Sans",system-ui,sans-serif;fill:#111315}
+.t-w{font:400 12.5px "Instrument Sans",system-ui,sans-serif;fill:#e6ebf2}
+.m{font:400 10.5px "Martian Mono",ui-monospace,monospace;fill:#33435b}
+.m-w{font:400 10.5px "Martian Mono",ui-monospace,monospace;fill:#c9d2dc}
+.m-r{font:500 10.5px "Martian Mono",ui-monospace,monospace;fill:#9e3122}
+.ar{fill:none;stroke:#1f3354;stroke-width:1.8;marker-end:url(#arr-navy)}
+.ar-r{fill:none;stroke:#b8402f;stroke-width:2.1;marker-end:url(#arr-red)}
+.ar-d{fill:none;stroke:#42526b;stroke-width:1.6;stroke-dasharray:5 4;marker-end:url(#arr-navy)}
+.cap{font:400 10.5px "Martian Mono",ui-monospace,monospace;fill:#42526b}
+.tb{fill:#ffffff;stroke:#1f3354;stroke-width:1.6}
+.tbk{font:500 8.5px "Martian Mono",ui-monospace,monospace;fill:#42526b;letter-spacing:.1em}
+.tbv{font:600 12px "Instrument Sans",system-ui,sans-serif;fill:#1f3354}
+</style>
+<defs>
+<marker id="arr-navy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#1f3354"/></marker>
+<marker id="arr-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#b8402f"/></marker>
+<pattern id="p06-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" class="grid" fill="none"/></pattern>
+</defs>
+
+<rect class="bg" width="1200" height="820"/>
+<rect fill="url(#p06-grid)" width="1200" height="820"/>
+
+<!-- ============ LANE 1: OFFLINE CORPUS & RECORDING ============ -->
+<circle class="lane-n" cx="38" cy="36" r="14"/><text class="lane-nt" x="38" y="40" text-anchor="middle">1</text>
+<text class="lane-h" x="62" y="42">Corpus &amp; Preset Recording (Offline)</text>
+<text class="lane-sub" x="24" y="64">public seed · deterministic CI · zero raw PII sent to model</text>
+
+<rect class="box" x="24" y="80" width="328" height="92"/>
+<text class="bh" x="38" y="102">Synthetic Corpus · claims-pii-v1</text>
+<text class="t" x="38" y="122">500 benchmark claims (100 dev · 400 held-out)</text>
+<text class="t" x="38" y="140">+ 24 disjoint UI presets · 6 adversarial strata</text>
+<text class="m" x="38" y="158">dual span oracle · SHA-256 counter stream</text>
+
+<path class="ar" d="M188 172 V196"/>
+<rect class="box" x="24" y="198" width="328" height="86"/>
+<text class="bh" x="38" y="220">CI Leak &amp; Fault-Control Suite</text>
+<text class="t" x="38" y="240">400 held-out claims · 100% CPU (RE2)</text>
+<text class="m" x="38" y="258">pass bar: 0 raw identifiers cross boundary</text>
+<text class="m" x="38" y="273">rule-drop controls must trigger leak block</text>
+
+<rect class="zone-priv" x="24" y="302" width="328" height="196"/>
+<text class="m-r" x="38" y="321">PRIVATE RECORDING · ONE 12 GB RTX 5070</text>
+
+<rect class="box" x="38" y="332" width="300" height="82"/>
+<text class="bh" x="50" y="353">Masked-Only Preset Recorder</text>
+<text class="t" x="50" y="372">masks 24 presets + leak-gate BEFORE call</text>
+<text class="m" x="50" y="390">Qwen3-8B (Q4_K_M) · 127.0.0.1 llama-server</text>
+<text class="m" x="50" y="405">~16k in / ~8.4k out tokens · single-turn</text>
+
+<path class="ar" d="M188 414 V434"/>
+<rect class="box-soft" x="38" y="436" width="300" height="50"/>
+<text class="bh" x="50" y="456">Allowlisted Bundle Exporter</text>
+<text class="m" x="50" y="474">zero synthetic PII canaries in bodies/&lt;sha&gt;</text>
+
+<path class="ar" d="M188 498 V526"/>
+<rect class="box-navy" x="24" y="528" width="328" height="118"/>
+<text class="bh-w" x="38" y="550">Immutable Preset Bundle (~320 KiB)</text>
+<text class="m-w" x="38" y="569">bundles/&lt;manifest-sha256&gt;/</text>
+<text class="t-w" x="38" y="589">field.recorded-run.v1 + llm.chat.v1</text>
+<text class="t-w" x="38" y="607">chat.request.v1 · traces · 400-claim report</text>
+<text class="m-w" x="38" y="628">verified by: field-kit recorded verify</text>
+
+<!-- ============ LANE 2: LIVE PROXY SANDBOX ============ -->
+<circle class="lane-n" cx="394" cy="36" r="14"/><text class="lane-nt" x="394" y="40" text-anchor="middle">2</text>
+<text class="lane-h" x="418" y="42">Sandboxed Proxy Service (field.slice)</text>
+<text class="lane-sub" x="380" y="64">AF_UNIX only · PrivateNetwork=yes · LimitCORE=0</text>
+
+<rect class="box" x="380" y="80" width="436" height="82"/>
+<text class="bh" x="394" y="102">Nginx Edge + #7 SessionAuthority (ADR 006)</text>
+<text class="t" x="394" y="121">/claims/pii-masking-proxy/ · Origin + field_visitor check</text>
+<text class="m" x="394" y="139">auth_request -&gt; X-Field-Sandbox · UDS app.sock (0660)</text>
+<text class="m" x="394" y="153">GETs mint nothing · custom POST capped at 2,048 B in RAM</text>
+
+<path class="ar" d="M598 162 V188"/>
+<rect class="box" x="380" y="190" width="436" height="98"/>
+<text class="bh" x="394" y="212">Deterministic RE2 Tokenizer + Bijective Escaper</text>
+<text class="t" x="394" y="232">9 classes: [PER] [SSN] [CLM] [DOB] [PHN] [EMAIL] [ADDR] [BANK] [MED]</text>
+<text class="m" x="394" y="251">ABA mod-10 · NPI Luhn · SSA filter · DOB cue window · longest span</text>
+<text class="m" x="394" y="268">literal [SSN_01] -&gt; [\SSN_01] · keyed by (class, exact UTF-8 bytes)</text>
+
+<!-- Split into Path A (Preset SQLite) and Path B (Visitor RAM) -->
+<path class="ar" d="M484 288 V316"/>
+<path class="ar" d="M710 288 V316"/>
+
+<rect class="box-soft" x="380" y="318" width="210" height="148"/>
+<text class="bh" x="392" y="340">Path A · Preset SQLite</text>
+<text class="m" x="392" y="357">v1/&lt;sandbox&gt;_&lt;gen&gt;.db (WAL)</text>
+<text class="t" x="392" y="377">vault_span (redacted default,</text>
+<text class="t" x="392" y="394">role-gated reveal logged)</text>
+<text class="t" x="392" y="413">audit_entry SHA-256 chain</text>
+<text class="m" x="392" y="433">excluded from host backups;</text>
+<text class="m" x="392" y="448">swept on reset / expiry</text>
+
+<rect class="zone-ram" x="606" y="318" width="210" height="148"/>
+<text class="bh" x="618" y="340">Path B · Visitor RAM Only</text>
+<text class="m-r" x="618" y="357">&lt;= 2,048 B · Cache-Control: no-store</text>
+<text class="t" x="618" y="377">transient RAM vault (short TTL,</text>
+<text class="t" x="618" y="394">wiped on completion / error)</text>
+<text class="t" x="618" y="413">ephemeral-keyed HMAC ring</text>
+<text class="m" x="618" y="433">ZERO SQLite · ZERO logs</text>
+<text class="m" x="618" y="448">ZERO temp / crash files</text>
+
+<path class="ar-r" d="M484 466 V494"/>
+<path class="ar-r" d="M710 466 V494"/>
+
+<rect class="box-red" x="380" y="496" width="436" height="74"/>
+<text class="bh-r" x="394" y="518">Fail-Closed Outbound Leak Gate</text>
+<text class="t" x="394" y="537">1) zero vault canaries / &gt;=4-digit spans · 2) secondary residual sweep</text>
+<text class="m-r" x="394" y="556">any hit -&gt; HTTP 422 outbound_leak_blocked · 0 bytes cross boundary</text>
+
+<path class="ar" d="M598 606 V572" transform="rotate(180 598 589)"/>
+<rect class="box" x="380" y="592" width="436" height="66"/>
+<text class="bh" x="394" y="614">Exact Byte Restoration &amp; Round-Trip Gate</text>
+<text class="t" x="394" y="633">resolves [TYPE_NN] · unescapes [\TYPE_NN] · verifies input SHA-256</text>
+<text class="m" x="394" y="650">unknown or altered token -&gt; HTTP 422 restoration_token_invalid</text>
+
+<!-- ============ TRUST BOUNDARY LINE ============ -->
+<line class="wall" x1="838" y1="78" x2="838" y2="660"/>
+<rect x="826" y="256" width="24" height="196" fill="#b8402f" rx="2"/>
+<text x="842" y="354" text-anchor="middle" transform="rotate(-90 842 354)" font-family="Martian Mono, monospace" font-size="10" font-weight="600" fill="#ffffff" letter-spacing="1.2">MODEL TRUST BOUNDARY</text>
+
+<!-- ============ LANE 3: BOUNDARY TARGETS & STANDALONE ============ -->
+<circle class="lane-n" cx="876" cy="36" r="14"/><text class="lane-nt" x="876" y="40" text-anchor="middle">3</text>
+<text class="lane-h" x="900" y="42">Outbound Targets &amp; Standalone</text>
+<text class="lane-sub" x="862" y="64">only masked [TYPE_NN] tokens cross line</text>
+
+<rect class="box" x="862" y="80" width="314" height="128"/>
+<text class="bh" x="876" y="102">Preset Recorded Model Lookup</text>
+<text class="m" x="876" y="120">Path A only · no live VPS inference</text>
+<text class="t" x="876" y="141">matches SHA-256(masked_payload) to</text>
+<text class="t" x="876" y="159">immutable llm.chat.v1 preset bundle</text>
+<text class="m" x="876" y="180">returns structured adjuster draft</text>
+<text class="m" x="876" y="195">written strictly over [TYPE_NN]</text>
+
+<rect class="box-soft" x="862" y="226" width="314" height="122"/>
+<text class="bh" x="876" y="248">Deterministic Claim Rules Engine</text>
+<text class="m-r" x="876" y="266">Path B custom text · NO MODEL RUNS</text>
+<text class="t" x="876" y="287">live structured-claim rules template</text>
+<text class="t" x="876" y="305">places [PER_01], [CLM_01], [BANK_01]</text>
+<text class="m" x="876" y="325">into intake summary fields so live</text>
+<text class="m" x="876" y="340">restoration runs end-to-end</text>
+
+<rect class="box" x="862" y="368" width="314" height="134"/>
+<text class="bh" x="876" y="390">ADR 010 · Standalone &amp; Fallback</text>
+<text class="t" x="876" y="411">1) Clean clone: pinned field-kit,</text>
+<text class="t" x="876" y="429">   ./scripts/walkthrough.sh (127.0.0.1:8706)</text>
+<text class="t" x="876" y="450">2) Static fallback: if #7 or #6 UDS</text>
+<text class="t" x="876" y="468">   is offline, UI browses verified</text>
+<text class="m" x="876" y="488">   static preset bundles; POSTs fail closed</text>
+
+<rect class="box" x="862" y="520" width="314" height="138"/>
+<text class="bh" x="876" y="542">Client B Viewer (TS · Preact · Vite)</text>
+<text class="m" x="876" y="560">Weatherglass Mutual · claims intake</text>
+<text class="t" x="876" y="581">1. Overview &amp; 9-class leak benchmark</text>
+<text class="t" x="876" y="599">2. 4-pane inspector + visitor test box</text>
+<text class="t" x="876" y="617">3. Hash-chained vault &amp; leak-block log</text>
+<text class="t" x="876" y="635">4. Corpus method &amp; verify CLI</text>
+
+<!-- Cross-lane connectors -->
+<path class="ar" d="M352 576 H368 V144 H860"/>
+<path class="ar-r" d="M816 524 H850 V168 H860"/>
+<path class="ar-r" d="M816 542 H854 V294 H860"/>
+<path class="ar-d" d="M862 192 H828 V612 H818"/>
+<path class="ar-d" d="M862 328 H828 V632 H818"/>
+
+<!-- ============ LEGEND & TITLE BLOCK ============ -->
+<line x1="24" y1="684" x2="1176" y2="684" stroke="#1f3354" stroke-width="2"/>
+
+<rect class="box-navy" x="24" y="704" width="16" height="16"/><text class="cap" x="48" y="716">immutable verified bundle</text>
+<rect class="box-red" x="244" y="704" width="16" height="16"/><text class="cap" x="268" y="716">fail-closed leak boundary</text>
+<rect class="zone-ram" x="468" y="704" width="16" height="16"/><text class="cap" x="492" y="716">visitor RAM-only (zero disk)</text>
+<rect class="zone-priv" x="692" y="704" width="16" height="16"/><text class="cap" x="716" y="716">private offline recording</text>
+
+<text class="cap" x="24" y="752">Pass bar: zero raw synthetic identifiers cross the model boundary across 400 held-out claims (rates to be measured).</text>
+<text class="cap" x="24" y="772">Demo · fictional client (Weatherglass Mutual) · synthetic presets · visitor text processed in RAM only.</text>
+
+<rect class="tb" x="852" y="700" width="324" height="92"/>
+<line x1="852" y1="730" x2="1176" y2="730" stroke="#1f3354" stroke-width="1.4"/>
+<line x1="852" y1="760" x2="1176" y2="760" stroke="#1f3354" stroke-width="1.4"/>
+<line x1="1020" y1="730" x2="1020" y2="792" stroke="#1f3354" stroke-width="1.4"/>
+<text class="tbk" x="862" y="713">PROJECT</text><text class="tbv" x="862" y="725">06 · pii-masking-proxy</text>
+<text class="tbk" x="862" y="743">SHEET</text><text class="tbv" x="862" y="755">Architecture (G-ARCH)</text>
+<text class="tbk" x="1030" y="743">REV</text><text class="tbv" x="1030" y="755">A</text>
+<text class="tbk" x="862" y="773">CLIENT</text><text class="tbv" x="862" y="785">Weatherglass Mutual · demo</text>
+<text class="tbk" x="1030" y="773">STATUS</text><text class="tbv" x="1030" y="785">Not built · not run</text>
+</svg>

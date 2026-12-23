@@ -1,0 +1,13 @@
+[Unit]
+Description=Field Project 06 PII Masking Proxy Unix Socket
+
+[Socket]
+ListenStream=/run/field/pii-masking-proxy/app.sock
+SocketUser=field-pii-masking-proxy
+SocketGroup=www-data
+SocketMode=0660
+DirectoryMode=0750
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,73 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pii-masking-proxy"
+version = "0.1.0"
+description = "Deterministic RE2 PII masking, fail-closed leak gate, exact UTF-8 byte restoration, and hash-chained audit proxy for fictional insurer Weatherglass Mutual."
+requires-python = ">=3.12,<3.14"
+license = { file = "LICENSE" }
+dependencies = [
+    "field-kit @ git+https://github.com/pb-commits-it/field-kit.git@4c93048830f04846f525746f1b6e765e60431bca",
+    "fastapi==0.168.3",
+    "google-re2==1.1.20261208",
+    "jsonschema==4.26.0",
+    "uvicorn==0.58.0",
+]
+
+[project.scripts]
+pii-proxy = "pii_proxy.cli:main"
+
+[project.entry-points."fieldkit.recorded_methods"]
+"claims.pii-masking.v1" = "pii_proxy.record.verify_plugin:verify_claims_pii_masking_v1"
+
+[dependency-groups]
+dev = [
+    "ruff==0.17.8",
+    "mypy==2.5.0",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "httpx==0.29.0",
+    "hypothesis==6.177.1",
+    "PyYAML==6.0.5",
+    "types-PyYAML==6.0.12.20261217",
+    "types-jsonschema==4.26.0.20261006",
+]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pii_proxy"]
+
+[tool.uv]
+required-version = "==0.9.26"
+python-preference = "only-managed"
+python-downloads-json-url = "toolchain/python-downloads.json"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -ra"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["python/fieldkit", "scripts", "src/pii_proxy/_vendor"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+allowed-confusables = ["×", "—", "–", "−"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+mypy_path = ["src"]
+explicit_package_bases = true
+files = ["src/pii_proxy", "tests", "tools"]
+
+[[tool.mypy.overrides]]
+module = ["re2", "re2.*"]
+ignore_missing_imports = true

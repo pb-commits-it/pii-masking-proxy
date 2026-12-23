@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/Library/Frameworks/Python.framework/Versions/3.13/bin"
+cd "$(dirname -- "$0")/.."
+uv lock --check
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked mypy
+python3 scripts/check_workflows.py
+uv run --locked pytest
+if [ ! -d node_modules ]; then
+  npm ci --ignore-scripts --no-audit --no-fund
+fi
+npm run check
+rm -rf dist web/public .build
+uv build --no-sources
+rm -rf dist
