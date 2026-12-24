@@ -61,7 +61,7 @@
   <text x="52" y="177" class="mono" font-size="10" fill="#88AEFF" data-max-w="304" font-weight="600">SYNTHETIC CORPUS · claims-pii-v1</text>
   <text x="52" y="205" class="sans" font-size="11.5" fill="#E9E6DD" data-max-w="304">500 regression claims (100 dev · 400 held-out)</text>
   <text x="52" y="223" class="sans" font-size="11.5" fill="#C8CCD6" data-max-w="304">24 disjoint presets · 6 adversarial strata</text>
-  <text x="52" y="241" class="sans" font-size="11.5" fill="#C8CCD6" data-max-w="304">62 hand-written OOD + 70 clean probes</text>
+  <text x="52" y="241" class="sans" font-size="11.5" fill="#C8CCD6" data-max-w="304">62 OOD + 40 clean + 30 homonym probes</text>
   <text x="52" y="259" class="mono" font-size="9.5" fill="#9FAAC0" data-max-w="304">Independent span oracle · SHA-256 stream</text>
 
   <rect x="40" y="290" width="328" height="112" fill="#10224A" stroke="#E9E6DD" stroke-width="1.2"/>
@@ -70,7 +70,7 @@
   <text x="52" y="335" class="sans" font-size="11.5" fill="#E9E6DD" data-max-w="304">400 held-out claims · 100% CPU (RE2)</text>
   <text x="52" y="353" class="sans" font-size="11.5" fill="#C8CCD6" data-max-w="304">0 / 400 in-dist leaks · 400 / 400 exact</text>
   <text x="52" y="371" class="mono" font-size="9.5" fill="#FF9680" data-max-w="304">9 / 9 rule-drop controls blocked (422)</text>
-  <text x="52" y="388" class="mono" font-size="9.5" fill="#9FAAC0" data-max-w="304">OOD recall 70.1% · 14 / 62 uncued leak</text>
+  <text x="52" y="388" class="sans" font-size="10.6" fill="#C8CCD6" data-max-w="304">OOD recall 70.1% (61 / 87) · 14 / 62 snippets leak</text>
 
   <rect x="40" y="420" width="328" height="98" fill="#07122A" stroke="#E9E6DD" stroke-width="1.2"/>
   <text x="52" y="440" class="mono" font-size="10" fill="#88AEFF" data-max-w="304" font-weight="600">ALLOWLISTED BUNDLE EXPORTER</text>
@@ -81,7 +81,7 @@
   <rect x="40" y="536" width="328" height="122" fill="#10224A" stroke="#88AEFF" stroke-width="1.6"/>
   <rect x="40" y="536" width="328" height="26" fill="#1B3368" stroke="#88AEFF" stroke-width="1"/>
   <text x="52" y="553" class="mono" font-size="10" fill="#88AEFF" data-max-w="304" font-weight="600">VERIFIED SAMPLE BUNDLE</text>
-  <text x="52" y="581" class="mono" font-size="9.5" fill="#E9E6DD" data-max-w="304">bundles/&lt;manifest-sha256&gt;/ (~320 KiB)</text>
+  <text x="52" y="581" class="mono" font-size="9.5" fill="#E9E6DD" data-max-w="304">bundles/ · 144,707 B (141.3 KiB)</text>
   <text x="52" y="598" class="sans" font-size="11.5" fill="#C8CCD6" data-max-w="304">field.example-run.v1 · 24 preset traces</text>
   <text x="52" y="616" class="sans" font-size="11.5" fill="#C8CCD6" data-max-w="304">400-claim eval &amp; OOD benchmark JSON</text>
   <text x="52" y="634" class="mono" font-size="9.5" fill="#88AEFF" data-max-w="304" font-weight="600">Verified by: pii-proxy verify-bundle</text>
@@ -115,7 +115,7 @@
 
   <rect x="400" y="520" width="456" height="64" fill="#351F2E" stroke="#EE5C40" stroke-width="1.6"/>
   <text x="412" y="540" class="mono" font-size="10" fill="#FF9680" data-max-w="432" font-weight="600">FAIL-CLOSED OUTBOUND LEAK GATE</text>
-  <text x="412" y="558" class="sans" font-size="11.5" fill="#E9E6DD" data-max-w="432">1) Vault canaries + &gt;=4d spans · 2) 9-rule RE2 scan</text>
+  <text x="412" y="558" class="sans" font-size="11.5" fill="#E9E6DD" data-max-w="432">1) Vault canaries · 2) 9-rule NFKC RE2 scan</text>
   <text x="412" y="575" class="mono" font-size="9.5" fill="#FF9680" data-max-w="432" font-weight="600">Any hit -&gt; HTTP 422 · 0 bytes cross trust boundary</text>
 
   <rect x="400" y="596" width="456" height="62" fill="#10224A" stroke="#E9E6DD" stroke-width="1.2"/>
@@ -198,6 +198,6 @@
   <rect x="948" y="721" width="14" height="14" fill="#07122A" stroke="#E9E6DD" stroke-width="1.4"/>
   <text x="970" y="732" class="mono" font-size="9.5" fill="#C8CCD6" data-max-w="260">Deterministic CPU / rules</text>
 
-  <text x="40" y="760" class="mono" font-size="9.5" fill="#9FAAC0" data-max-w="1200">CPU evaluation: 0 / 400 in-distribution leaks (400 / 400 byte-exact); 14 / 62 hand-written OOD snippets leak uncued prose (see README Limits).</text>
+  <text x="40" y="760" class="mono" font-size="9.5" fill="#9FAAC0" data-max-w="1200">CPU evaluation: 0 / 400 in-distribution leaks (400 / 400 byte-exact); OOD recall 70.1% (61 / 87), 14 / 62 snippets leak (22.6%; see README Limits).</text>
   <text x="40" y="779" class="mono" font-size="9.5" fill="#9FAAC0" data-max-w="1200">Demo · fictional insurer claims intake · synthetic presets (claims-pii-v1) · visitor text processed in RAM only.</text>
 </svg>

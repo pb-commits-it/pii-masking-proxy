@@ -1,9 +1,29 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const DOCS_DIR = resolve(REPO_ROOT, 'docs');
+
+function measureTreeBytes(dir) {
+  let total = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = resolve(dir, entry.name);
+    if (entry.isDirectory()) {
+      total += measureTreeBytes(full);
+    } else if (entry.isFile()) {
+      total += statSync(full).size;
+    }
+  }
+  return total;
+}
+
+function formatInt(n) {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+const BUNDLES_BYTES = measureTreeBytes(resolve(REPO_ROOT, 'bundles'));
+const BUNDLES_SIZE_LABEL = `${formatInt(BUNDLES_BYTES)} B (${(BUNDLES_BYTES / 1024).toFixed(1)} KiB)`;
 
 function woff2DataUri(relPath) {
   const buf = readFileSync(resolve(REPO_ROOT, relPath));
@@ -152,7 +172,7 @@ function renderPlate(mode) {
       lines: [
         { text: '500 regression claims (100 dev · 400 held-out)', fill: c.ink },
         { text: '24 disjoint presets · 6 adversarial strata', fill: c.ink2 },
-        { text: '62 hand-written OOD + 70 clean probes', fill: c.ink2 },
+        { text: '62 OOD + 40 clean + 30 homonym probes', fill: c.ink2 },
         { text: 'Independent span oracle · SHA-256 stream', cls: 'mono', fill: c.ink3 },
       ],
     }),
@@ -171,7 +191,12 @@ function renderPlate(mode) {
         { text: '400 held-out claims · 100% CPU (RE2)', fill: c.ink },
         { text: '0 / 400 in-dist leaks · 400 / 400 exact', fill: c.ink2 },
         { text: '9 / 9 rule-drop controls blocked (422)', cls: 'mono', fill: c.vermInk },
-        { text: 'OOD recall 70.1% · 14 / 62 uncued leak', cls: 'mono', fill: c.ink3 },
+        {
+          text: 'OOD recall 70.1% (61 / 87) · 14 / 62 snippets leak',
+          cls: 'sans',
+          size: 10.6,
+          fill: c.ink2,
+        },
       ],
     }),
     renderCard({
@@ -202,7 +227,7 @@ function renderPlate(mode) {
       headerStroke: c.cy,
       titleFill: c.cy,
       lines: [
-        { text: 'bundles/<manifest-sha256>/ (~320 KiB)', cls: 'mono', fill: c.ink },
+        { text: `bundles/ · ${BUNDLES_SIZE_LABEL}`, cls: 'mono', fill: c.ink },
         { text: 'field.example-run.v1 · 24 preset traces', fill: c.ink2 },
         { text: '400-claim eval & OOD benchmark JSON', fill: c.ink2 },
         { text: 'Verified by: pii-proxy verify-bundle', cls: 'mono', fill: c.cy, weight: '600' },
@@ -288,7 +313,7 @@ function renderPlate(mode) {
       strokeWidth: 1.6,
       titleFill: c.vermInk,
       lines: [
-        { text: '1) Vault canaries + >=4d spans · 2) 9-rule RE2 scan', fill: c.ink, step: 17 },
+        { text: '1) Vault canaries · 2) 9-rule NFKC RE2 scan', fill: c.ink, step: 17 },
         { text: 'Any hit -> HTTP 422 · 0 bytes cross trust boundary', cls: 'mono', fill: c.vermInk, weight: '600' },
       ],
     }),
@@ -481,7 +506,7 @@ ${cards}
   <rect x="948" y="721" width="14" height="14" fill="${c.paperLo}" stroke="${c.ink}" stroke-width="1.4"/>
   <text x="970" y="732" class="mono" font-size="9.5" fill="${c.ink2}" data-max-w="260">Deterministic CPU / rules</text>
 
-  <text x="40" y="760" class="mono" font-size="9.5" fill="${c.ink3}" data-max-w="1200">CPU evaluation: 0 / 400 in-distribution leaks (400 / 400 byte-exact); 14 / 62 hand-written OOD snippets leak uncued prose (see README Limits).</text>
+  <text x="40" y="760" class="mono" font-size="9.5" fill="${c.ink3}" data-max-w="1200">CPU evaluation: 0 / 400 in-distribution leaks (400 / 400 byte-exact); OOD recall 70.1% (61 / 87), 14 / 62 snippets leak (22.6%; see README Limits).</text>
   <text x="40" y="779" class="mono" font-size="9.5" fill="${c.ink3}" data-max-w="1200">Demo · fictional insurer claims intake · synthetic presets (claims-pii-v1) · visitor text processed in RAM only.</text>
 </svg>
 `;

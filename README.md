@@ -10,7 +10,7 @@ Masked:    Insured [PER_01] (SSN [SSN_01]) wrote "[\SSN_01]" in remarks on [CLM_
 Restored:  Insured Elena V. Marlowe (SSN 384-00-9182) wrote "[SSN_01]" in remarks on WGM-CLM-2026-08419.
 ```
 
-**Deployment & bundle status:** Public demo deployment on field.drbee.me is pending cutover; nothing is live on the internet yet. Pre-replay commitments (`commitments/pre-replay.json`) are frozen for recording the 24 single-turn `Qwen3-8B` (`Q4_K_M`, `llm.chat.v1`) preset drafts on **one 12 GB RTX 5070**. Until that recording pass runs, `bundles/latest.json` ships the verified 24-preset sample bundle (`field.example-run.v1`, `recorded: false`), labelled **`Sample data · not a model run`** across the workbench and CLI.
+**Deployment & bundle status:** Public demo deployment on field.drbee.me is pending cutover; nothing is live on the internet yet. Pre-replay commitments (`commitments/pre-replay.json`) are frozen for recording the 24 single-turn `Qwen3-8B` (`Q4_K_M`, `llm.chat.v1`) preset drafts on **one 12 GB RTX 5070**. Until that recording pass runs, `bundles/latest.json` ships the verified 24-preset sample bundle (`field.example-run.v1`, `recorded: false`), labelled **`Sample data · not a model run`** across the workbench and CLI. The committed `bundles/` directory totals `144,707 B` (`141.3 KiB` across `60` regular files: `144,091 B` under `bundles/<manifest-sha256>/` plus `616 B` in `bundles/latest.json`, measured as the sum of regular-file byte sizes under `bundles/`).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.svg">
@@ -53,7 +53,7 @@ Because scoring regex rules solely against a template generator or clean notes b
 
 | Evaluation Suite | Sample Size & Construction | Span / Target Recall (95% CI) | Precision / Over-Mask | Gate Blocks (`422`) | Outbound Boundary Leaks | Reproducing Command |
 |---|---|---:|---:|---:|---:|---|
-| **1. In-distribution synthetic regression** | `n = 400` claims (`4,075` spans; generator & rules by one author) | **`100.0%`** (rule-of-3 `>= 99.93%` in-dist) | **`99.46%`** (`99.24%–99.66%`, `FP = 22`) | `0 / 400` (`9 / 9` fault controls caught) | **`0 / 400` docs** (Wilson `0.00%–0.95%`) | `uv run --locked pii-proxy eval --split held-out --check` |
+| **1. In-distribution synthetic regression** | `n = 400` held-out of `500` claims (`100` dev, `6` strata, `4,075` spans; generator & rules by one author) | **`100.0%`** (rule-of-3 `>= 99.93%` in-dist) | **`99.46%`** (`99.24%–99.66%`, `FP = 22`) | `0 / 400` (`9 / 9` fault controls caught) | **`0 / 400` docs** (Wilson `0.00%–0.95%`) | `uv run --locked pii-proxy eval --split held-out --check` |
 | **2. Hand-written synthetic OOD probes** | `n = 62` snippets (`37` targeted cued regressions + `25` non-targeted OOD; `87` targets) | **`70.1%`** (`61 / 87`; Wilson `59.8%–78.7%`) | — | `9 / 62` (`9 / 23` unmasked; `6 / 6` smuggled) | **`14 / 62` snippets (`22.6%`)** (`15 / 87` targets) | `uv run --locked pii-proxy eval-ood --check` |
 | **3a. Clean negatives (author-written, in-sample)** | `n = 40` notes + `2,000` in-sample random-digit trials (`waiting`, `hotel`, `recall`, invoices) | — | **`0 / 40` (`0.0%`, Wilson `0.0%–8.8%`)** | **`0 / 40` (`0.0%`, Wilson `0.0%–8.8%`)**; `0 / 2,000` in-sample | — | `uv run --locked pii-proxy eval-ood --check` |
 | **3b. Cue-homonym & Title-Case clean traps** | `n = 30` notes (`27` untuned + `3` heading-aligned) + `2,400` homonym trials | — | **`16 / 30` (`53.3%`, Wilson `36.1%–69.8%`)** over-masked | **`6 / 30` (`20.0%`, Wilson `9.5%–37.3%`)**; `388 / 1,200` (`32.3%`) 9d | — | `uv run --locked pii-proxy eval-ood --check` |
@@ -100,4 +100,4 @@ Because scoring regex rules solely against a template generator or clean notes b
 - Architecture specification & diagrams: [`docs/architecture.md`](docs/architecture.md), [`docs/architecture.svg`](docs/architecture.svg) (light), [`docs/architecture-dark.svg`](docs/architecture-dark.svg) (dark)
 - Architectural Decision Records (`D1`–`D9`): [`docs/adr/`](docs/adr/README.md)
 - Case study draft: [`docs/case-study-draft.md`](docs/case-study-draft.md)
-- Licence: MIT (`LICENSE`); subset OFL-1.1 fonts carry their licences alongside them and are digest-bound in `.field/binaries.json`.
+- Version & licence: `v0.1.0`, MIT (`LICENSE`); subset OFL-1.1 fonts carry their licences alongside them and are digest-bound in `.field/binaries.json`.

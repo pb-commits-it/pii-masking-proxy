@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -128,3 +129,78 @@ def test_readme_reproducibility_and_case_study_parity_and_honesty() -> None:
     assert bench["deterministic_core_sha256"] in repro
     assert ood_eval["report_sha256"] in repro
     assert latest_bundle["manifest_sha256"] in repro
+
+
+def _number_token_in_readme(readme_plain: str, token: str) -> bool:
+    if "/" in token:
+        left, right = (part.strip() for part in token.split("/", 1))
+        pattern = (
+            r"(?<![0-9])(?<!\d\.)(?<!\d,)"
+            + re.escape(left)
+            + r"\s*/\s*"
+            + re.escape(right)
+            + r"(?![0-9%])(?!\.\d)(?!,\d)"
+        )
+    elif token.endswith("%"):
+        pattern = r"(?<![0-9])(?<!\d\.)(?<!\d,)" + re.escape(token) + r"(?![0-9%])"
+    else:
+        pattern = r"(?<![0-9])(?<!\d\.)(?<!\d,)" + re.escape(token) + r"(?![0-9%])(?!\.\d)(?!,\d)"
+    return re.search(pattern, readme_plain) is not None
+
+
+def test_architecture_plates_numbers_and_figures_match_readme() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme_plain = re.sub(r"[`*]", "", readme)
+
+    bundle_files = sorted(p for p in (ROOT / "bundles").rglob("*") if p.is_file())
+    bundle_bytes = sum(p.stat().st_size for p in bundle_files)
+    bundle_bytes_str = f"{bundle_bytes:,} B"
+    bundle_kib_str = f"{bundle_bytes / 1024:.1f} KiB"
+
+    plate_num_re = re.compile(
+        r"\d+(?:,\d{3})*\s*/\s*\d+(?:,\d{3})*|\d+\.\d+\.\d+|\d+(?:,\d{3})*(?:\.\d+)?%?"
+    )
+    svg_ns = "{http://www.w3.org/2000/svg}"
+    plate_lines_by_file: dict[str, list[str]] = {}
+    missing: list[tuple[str, str, str]] = []
+
+    for rel_svg in ("docs/architecture.svg", "docs/architecture-dark.svg"):
+        svg_root = ET.fromstring((ROOT / rel_svg).read_text(encoding="utf-8"))
+        visible_lines = [
+            "".join(elem.itertext()).strip()
+            for elem in svg_root.iter(f"{svg_ns}text")
+            if "".join(elem.itertext()).strip()
+        ]
+        assert visible_lines, rel_svg
+        plate_lines_by_file[rel_svg] = visible_lines
+
+        all_text_nodes = [
+            *visible_lines,
+            *[
+                "".join(elem.itertext()).strip()
+                for tag in ("title", "desc")
+                for elem in svg_root.iter(f"{svg_ns}{tag}")
+                if "".join(elem.itertext()).strip()
+            ],
+        ]
+        for line in all_text_nodes:
+            for tok in plate_num_re.findall(line):
+                if not _number_token_in_readme(readme_plain, tok):
+                    missing.append((rel_svg, tok, line))
+
+    assert not missing, f"Plate numbers missing from README.md: {missing}"
+    assert bundle_bytes_str in readme_plain, (
+        f"README missing measured bundles/ size {bundle_bytes_str}"
+    )
+    assert bundle_kib_str in readme_plain, f"README missing measured bundles/ KiB {bundle_kib_str}"
+    assert (
+        plate_lines_by_file["docs/architecture.svg"]
+        == plate_lines_by_file["docs/architecture-dark.svg"]
+    )
+
+    for rel_svg, visible_lines in plate_lines_by_file.items():
+        joined = "\n".join(visible_lines)
+        assert "OOD recall 70.1% (61 / 87) · 14 / 62 snippets leak" in joined, rel_svg
+        assert re.search(r"14\s*/\s*62[^.\n]*uncued", joined, re.IGNORECASE) is None, rel_svg
+        assert bundle_bytes_str in joined and bundle_kib_str in joined, rel_svg
+        assert "320 KiB" not in joined, rel_svg
