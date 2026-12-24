@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint web vite.config.ts eslint.config.js",
     "test": "vitest run",
+    "plates": "node web/tools/generate-architecture-plates.mjs",
     "verify:ui": "python3 scripts/with_chrome_lock.py node web/tools/verify-ui.mjs",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build"
   },

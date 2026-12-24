@@ -61,6 +61,7 @@ def test_containment_units_and_adrs() -> None:
     assert "(review only)" not in arch
     assert "one 12 GB RTX 5070" in arch
     assert (ROOT / "docs/architecture.svg").is_file()
+    assert (ROOT / "docs/architecture-dark.svg").is_file()
     for idx in range(1, 10):
         matches = list((ROOT / "docs/adr").glob(f"00{idx}-*.md"))
         assert len(matches) == 1

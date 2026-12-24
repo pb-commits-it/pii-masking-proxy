@@ -111,6 +111,7 @@ def test_readme_reproducibility_and_case_study_parity_and_honesty() -> None:
         ROOT / "docs/case-study-draft.md",
         ROOT / "docs/architecture.md",
         ROOT / "docs/architecture.svg",
+        ROOT / "docs/architecture-dark.svg",
         *sorted((ROOT / "docs/adr").glob("*.md")),
         *sorted((ROOT / "web").glob("*.html")),
         *sorted((ROOT / "web/src").rglob("*.ts")),

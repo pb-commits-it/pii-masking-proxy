@@ -1,6 +1,6 @@
 # `pii-masking-proxy` · Architecture
 
-Diagram: [`architecture.svg`](architecture.svg) · Decisions: [`adr/README.md`](adr/README.md).
+Diagrams: [`architecture.svg`](architecture.svg) (light) · [`architecture-dark.svg`](architecture-dark.svg) (dark) · Decisions: [`adr/README.md`](adr/README.md).
 
 ## 1. Problem and Engagement Scope
 

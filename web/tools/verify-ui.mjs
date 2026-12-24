@@ -227,78 +227,146 @@ async function run() {
     }
     await noJsPage.close();
 
-    // Verify docs/architecture.svg embeds bundled WOFF2 via @font-face and has >= 8% headroom per text box
-    const archSvgRaw = readFileSync(
-      resolve(rootDir, 'docs/architecture.svg'),
-      'utf8',
-    );
-    if (!archSvgRaw.includes('data:font/woff2;base64,')) {
-      summary.failures.push(
-        'docs/architecture.svg: missing embedded bundled WOFF2 @font-face',
-      );
-    }
-    const archPage = await browser.newPage();
-    await archPage.setViewport({ width: 1200, height: 820 });
-    await archPage.setContent(archSvgRaw, { waitUntil: 'domcontentloaded' });
-    await archPage.evaluate(() => document.fonts.ready);
-    const archSvgTight = await archPage.evaluate(() => {
-      const tight = [];
-      for (const svg of document.querySelectorAll('svg')) {
-        const vb = svg.viewBox?.baseVal;
-        const svgW = vb && vb.width ? vb.width : svg.clientWidth;
-        const rects = [...svg.querySelectorAll('rect')]
-          .map((r) => ({
-            x: parseFloat(r.getAttribute('x') || '0'),
-            y: parseFloat(r.getAttribute('y') || '0'),
-            w: parseFloat(r.getAttribute('width') || '0'),
-            h: parseFloat(r.getAttribute('height') || '0'),
-          }))
-          .filter((r) => r.w > 40 && r.w < svgW - 5);
-        const vlines = [...svg.querySelectorAll('line')]
-          .map((l) => ({
-            x1: parseFloat(l.getAttribute('x1') || '0'),
-            y1: parseFloat(l.getAttribute('y1') || '0'),
-            x2: parseFloat(l.getAttribute('x2') || '0'),
-            y2: parseFloat(l.getAttribute('y2') || '0'),
-          }))
-          .filter((l) => Math.abs(l.x1 - l.x2) < 0.5);
-        for (const t of svg.querySelectorAll('text')) {
-          if ((t.getAttribute('transform') || '').includes('rotate')) continue;
-          const bb = t.getBBox();
-          if (bb.width === 0) continue;
-          const cy = bb.y + bb.height / 2;
-          const cands = rects
-            .filter((r) => bb.x >= r.x - 1 && cy >= r.y && cy <= r.y + r.h)
-            .sort((a, b) => a.w * a.h - b.w * b.h);
-          if (!cands.length) continue;
-          const box = cands[0];
-          let rightEdge = box.x + box.w;
-          for (const vl of vlines) {
-            if (
-              vl.x1 > bb.x + 4 &&
-              vl.x1 < rightEdge &&
-              cy >= Math.min(vl.y1, vl.y2) &&
-              cy <= Math.max(vl.y1, vl.y2)
-            ) {
-              rightEdge = vl.x1;
+    // Verify docs/architecture.svg + docs/architecture-dark.svg embed bundled WOFF2,
+    // have >= 8% headroom per text box, zero text overlaps/clipping, and render cleanly at 600/1120/1440 px.
+    const archSvgHeadroomFailures = [];
+    const archPlateWidths = [600, 1120, 1440];
+    for (const [theme, relSvg] of [
+      ['light', 'docs/architecture.svg'],
+      ['dark', 'docs/architecture-dark.svg'],
+    ]) {
+      const archSvgRaw = readFileSync(resolve(rootDir, relSvg), 'utf8');
+      if (!archSvgRaw.includes('data:font/woff2;base64,')) {
+        summary.failures.push(
+          `${relSvg}: missing embedded bundled WOFF2 @font-face`,
+        );
+      }
+      const archPage = await browser.newPage();
+      await archPage.setViewport({ width: 1280, height: 820 });
+      await archPage.setContent(archSvgRaw, { waitUntil: 'domcontentloaded' });
+      await archPage.evaluate(() => document.fonts.ready);
+      const archAudit = await archPage.evaluate(() => {
+        const tight = [];
+        const boxes = [];
+        for (const svg of document.querySelectorAll('svg')) {
+          const vb = svg.viewBox?.baseVal;
+          const svgW = vb && vb.width ? vb.width : svg.clientWidth;
+          const rects = [...svg.querySelectorAll('rect')]
+            .map((r) => ({
+              x: parseFloat(r.getAttribute('x') || '0'),
+              y: parseFloat(r.getAttribute('y') || '0'),
+              w: parseFloat(r.getAttribute('width') || '0'),
+              h: parseFloat(r.getAttribute('height') || '0'),
+            }))
+            .filter((r) => r.w > 40 && r.w < svgW - 5);
+          const vlines = [...svg.querySelectorAll('line')]
+            .map((l) => ({
+              x1: parseFloat(l.getAttribute('x1') || '0'),
+              y1: parseFloat(l.getAttribute('y1') || '0'),
+              x2: parseFloat(l.getAttribute('x2') || '0'),
+              y2: parseFloat(l.getAttribute('y2') || '0'),
+            }))
+            .filter((l) => Math.abs(l.x1 - l.x2) < 0.5);
+          for (const t of svg.querySelectorAll('text')) {
+            if ((t.getAttribute('transform') || '').includes('rotate')) continue;
+            const bb = t.getBBox();
+            if (bb.width === 0) continue;
+            const txt = t.textContent?.trim() ?? '';
+            boxes.push({
+              txt,
+              x1: bb.x,
+              y1: bb.y,
+              x2: bb.x + bb.width,
+              y2: bb.y + bb.height,
+            });
+            if (bb.x + bb.width > svgW - 20) {
+              tight.push(`${txt}: right-edge clip (${(bb.x + bb.width).toFixed(1)} > ${svgW - 20})`);
+            }
+            const maxWAttr = t.getAttribute('data-max-w');
+            if (maxWAttr) {
+              const maxW = parseFloat(maxWAttr);
+              const maxWHr = (maxW - bb.width) / maxW;
+              if (maxWHr < 0.08) {
+                tight.push(`${txt}: data-max-w ${(maxWHr * 100).toFixed(1)}% (< 8%)`);
+              }
+            }
+            const cy = bb.y + bb.height / 2;
+            const cands = rects
+              .filter((r) => bb.x >= r.x - 1 && cy >= r.y && cy <= r.y + r.h)
+              .sort((a, b) => a.w * a.h - b.w * b.h);
+            if (!cands.length) continue;
+            const box = cands[0];
+            let rightEdge = box.x + box.w;
+            for (const vl of vlines) {
+              if (
+                vl.x1 > bb.x + 4 &&
+                vl.x1 < rightEdge &&
+                cy >= Math.min(vl.y1, vl.y2) &&
+                cy <= Math.max(vl.y1, vl.y2)
+              ) {
+                rightEdge = vl.x1;
+              }
+            }
+            const avail = rightEdge - bb.x;
+            const headroom = (avail - bb.width) / avail;
+            if (headroom < 0.08) {
+              tight.push(
+                `${txt}: ${(headroom * 100).toFixed(1)}% (< 8%)`,
+              );
             }
           }
-          const avail = rightEdge - bb.x;
-          const headroom = (avail - bb.width) / avail;
-          if (headroom < 0.08) {
-            tight.push(
-              `${t.textContent?.trim() ?? ''}: ${(headroom * 100).toFixed(1)}% (< 8%)`,
-            );
+        }
+        for (let i = 0; i < boxes.length; i += 1) {
+          for (let j = i + 1; j < boxes.length; j += 1) {
+            const a = boxes[i];
+            const b = boxes[j];
+            const ox = Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1);
+            const oy = Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1);
+            if (ox > 0.5 && oy > 0.5) {
+              tight.push(`overlap("${a.txt}" vs "${b.txt}")`);
+            }
           }
         }
+        return tight;
+      });
+      await archPage.close();
+      for (const issue of archAudit) {
+        archSvgHeadroomFailures.push(`${relSvg}: ${issue}`);
       }
-      return tight;
-    });
-    await archPage.close();
-    summary.archSvgHeadroomFailures = archSvgTight;
-    if (archSvgTight.length > 0) {
+      for (const plateW of archPlateWidths) {
+        const wPage = await browser.newPage();
+        const plateH = Math.ceil((plateW * 820) / 1280) + 32;
+        await wPage.setViewport({ width: plateW, height: plateH });
+        const responsiveSvg = archSvgRaw.replace(
+          '<svg ',
+          '<svg style="width:100%;height:auto;display:block;" ',
+        );
+        await wPage.setContent(
+          `<!doctype html><html><body style="margin:0;padding:16px;box-sizing:border-box;">${responsiveSvg}</body></html>`,
+          { waitUntil: 'domcontentloaded' },
+        );
+        await wPage.evaluate(() => document.fonts.ready);
+        const plateOverflow = await wPage.evaluate(() =>
+          Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+        );
+        if (plateOverflow > 0) {
+          archSvgHeadroomFailures.push(
+            `${relSvg}@${plateW}px: overflow ${plateOverflow}px`,
+          );
+        }
+        if (outDir) {
+          await wPage.screenshot({
+            path: resolve(outDir, `architecture-${theme}-${plateW}.png`),
+            fullPage: true,
+          });
+        }
+        await wPage.close();
+      }
+    }
+    summary.archSvgHeadroomFailures = archSvgHeadroomFailures;
+    if (archSvgHeadroomFailures.length > 0) {
       summary.failures.push(
-        `docs/architecture.svg < 8% headroom: ${JSON.stringify(archSvgTight)}`,
+        `architecture SVG checks failed: ${JSON.stringify(archSvgHeadroomFailures)}`,
       );
     }
 

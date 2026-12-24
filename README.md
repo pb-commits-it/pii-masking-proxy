@@ -12,7 +12,13 @@ Restored:  Insured Elena V. Marlowe (SSN 384-00-9182) wrote "[SSN_01]" in remark
 
 **Deployment & bundle status:** Public demo deployment on field.drbee.me is pending cutover; nothing is live on the internet yet. Pre-replay commitments (`commitments/pre-replay.json`) are frozen for recording the 24 single-turn `Qwen3-8B` (`Q4_K_M`, `llm.chat.v1`) preset drafts on **one 12 GB RTX 5070**. Until that recording pass runs, `bundles/latest.json` ships the verified 24-preset sample bundle (`field.example-run.v1`, `recorded: false`), labelled **`Sample data · not a model run`** across the workbench and CLI.
 
-![Architecture diagram](docs/architecture.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/architecture.svg">
+  <img alt="pii-masking-proxy split-boundary architecture diagram" src="docs/architecture.svg" width="100%">
+</picture>
+
+<!-- ![Architecture diagram](docs/architecture.svg) -->
 
 ## Quickstart
 
@@ -91,7 +97,7 @@ Because scoring regex rules solely against a template generator or clean notes b
 ## Documentation & licence
 
 - Artifact digests & offline reproduction commands: [`docs/reproducibility.md`](docs/reproducibility.md)
-- Architecture specification & diagram: [`docs/architecture.md`](docs/architecture.md), [`docs/architecture.svg`](docs/architecture.svg)
+- Architecture specification & diagrams: [`docs/architecture.md`](docs/architecture.md), [`docs/architecture.svg`](docs/architecture.svg) (light), [`docs/architecture-dark.svg`](docs/architecture-dark.svg) (dark)
 - Architectural Decision Records (`D1`–`D9`): [`docs/adr/`](docs/adr/README.md)
 - Case study draft: [`docs/case-study-draft.md`](docs/case-study-draft.md)
 - Licence: MIT (`LICENSE`); subset OFL-1.1 fonts carry their licences alongside them and are digest-bound in `.field/binaries.json`.
