@@ -188,7 +188,7 @@ function renderPlate(mode) {
       headerStroke: c.cy,
       titleFill: c.cy,
       lines: [
-        { text: '400 held-out claims · 100% CPU (RE2)', fill: c.ink },
+        { text: '400 held-out claims · CPU eval (RE2)', fill: c.ink },
         { text: '0 / 400 in-dist leaks · 400 / 400 exact', fill: c.ink2 },
         { text: '9 / 9 rule-drop controls blocked (422)', cls: 'mono', fill: c.vermInk },
         {
@@ -248,7 +248,7 @@ function renderPlate(mode) {
       titleFill: c.cy,
       lines: [
         { text: '/claims/pii-masking-proxy/ · Origin + session cookie', fill: c.ink },
-        { text: 'GET allocates 0 B · visitor POST <= 2,048 B in RAM', cls: 'mono', fill: c.ink3 },
+        { text: 'GET sets no cookie · visitor POST <= 2,048 B in RAM', cls: 'mono', fill: c.ink3 },
       ],
     }),
     renderCard({
@@ -296,10 +296,10 @@ function renderPlate(mode) {
       dashed: true,
       titleFill: c.vermInk,
       lines: [
-        { text: '<= 2,048 B · no-store', cls: 'mono', size: 9, fill: c.vermInk, step: 18 },
+        { text: '<= 2,048 B raw UTF-8 · no-store', cls: 'mono', size: 8.8, fill: c.vermInk, step: 18 },
         { text: 'Transient RAM vault (TTL)', size: 11, fill: c.ink, step: 18 },
         { text: 'Ephemeral-keyed HMAC ring', size: 11, fill: c.ink, step: 18 },
-        { text: '0 SQLite · 0 logs · 0 disk', cls: 'mono', size: 8.8, fill: c.ink3, step: 16 },
+        { text: '0 SQLite · 0 logs · 0 temp files', cls: 'mono', size: 8.5, fill: c.ink3, step: 16 },
       ],
     }),
     renderCard({
@@ -378,7 +378,7 @@ function renderPlate(mode) {
       titleFill: c.cy,
       lines: [
         { text: 'Loopback: ./scripts/walkthrough.sh', cls: 'mono', fill: c.ink },
-        { text: 'Clean clone · 0 external network calls', fill: c.ink2 },
+        { text: '127.0.0.1 only · no outbound calls at runtime', size: 10.6, fill: c.ink2 },
         { text: 'Offline API: UI browses verified static', fill: c.ink2 },
         { text: 'presets; live POST mutations fail closed', cls: 'mono', fill: c.ink3 },
       ],
@@ -397,7 +397,7 @@ function renderPlate(mode) {
       lines: [
         { text: 'TypeScript · Preact · Vite · SSR', cls: 'mono', fill: c.ink3 },
         { text: '1. Overview & 9-class leak benchmark', fill: c.ink },
-        { text: '2. 4-pane inspector + visitor preview', fill: c.ink },
+        { text: '2. Claim inspector + visitor preview', fill: c.ink },
         { text: '3. Hash-chained audit & method views', fill: c.ink },
       ],
     }),
@@ -435,7 +435,7 @@ ${FONT_CSS}
 
   <!-- Header & Atlas Title Block -->
   <line x1="20" y1="98" x2="${W - 20}" y2="98" stroke="${c.rule}" stroke-width="1"/>
-  <text x="40" y="58" class="serif" font-size="30" font-weight="600" fill="${c.ink}" data-max-w="820">pii-masking-proxy · Split-Boundary Claims Intake Proxy</text>
+  <text x="40" y="58" class="serif" font-size="23.5" font-weight="600" fill="${c.ink}" data-max-w="820">pii-masking-proxy · Split-Boundary Claims Intake Proxy</text>
   <text x="40" y="81" class="sans" font-size="12.5" fill="${c.ink2}" data-max-w="820">Deterministic RE2 masking, fail-closed outbound leak gate, and exact UTF-8 byte restoration</text>
 
   <rect x="890" y="32" width="350" height="54" fill="${c.paperHi}" stroke="${c.rule}" stroke-width="1"/>
@@ -501,7 +501,7 @@ ${cards}
   <text x="354" y="732" class="mono" font-size="9.5" fill="${c.ink2}" data-max-w="250">Fail-closed leak boundary</text>
 
   <rect x="640" y="721" width="14" height="14" fill="${c.paperHi}" stroke="${c.ink}" stroke-width="1.4" stroke-dasharray="4 3"/>
-  <text x="662" y="732" class="mono" font-size="9.5" fill="${c.ink2}" data-max-w="250">Visitor RAM-only (0 disk)</text>
+  <text x="662" y="732" class="mono" font-size="9.5" fill="${c.ink2}" data-max-w="250">Visitor RAM-only (0 temp files)</text>
 
   <rect x="948" y="721" width="14" height="14" fill="${c.paperLo}" stroke="${c.ink}" stroke-width="1.4"/>
   <text x="970" y="732" class="mono" font-size="9.5" fill="${c.ink2}" data-max-w="260">Deterministic CPU / rules</text>
